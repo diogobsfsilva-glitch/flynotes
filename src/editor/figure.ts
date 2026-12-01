@@ -112,6 +112,8 @@ export const CaptionedImage = Image.extend({
       bar.append(cap, auto);
       if (!editor.isEditable) { cap.readOnly = true; auto.remove(); grip.remove(); if (!cap.value) bar.style.display = 'none'; }
       fig.append(wrap, bar);
+      img.addEventListener('error', () => explainBrokenImage(img, fig));
+      img.addEventListener('load', () => fig.querySelector('.img-broken')?.remove());
       return {
         dom: fig,
         stopEvent: (e) => bar.contains(e.target as globalThis.Node) || e.target === grip,
@@ -128,3 +130,40 @@ export const CaptionedImage = Image.extend({
     };
   },
 });
+
+/** Quando uma imagem não abre: tenta de novo sem a cache local e, se falhar, mostra porquê. */
+async function explainBrokenImage(img: HTMLImageElement, fig: HTMLElement) {
+  if (img.dataset.retried !== '1') {
+    const id = img.src.match(/\/api\/file\?id=([A-Za-z0-9_-]+)/)?.[1];
+    if (id) {
+      img.dataset.retried = '1';
+      // Uma cópia estragada na cache local impede a imagem de aparecer: apaga-a e pede de novo ao servidor
+      await caches.open('flynotes-files').then((c) => c.delete('/api/file?id=' + id)).catch(() => {});
+      img.src = '/api/file?id=' + id + '&r=' + Date.now();
+      return;
+    }
+  }
+  if (fig.querySelector('.img-broken')) return;
+  const box = document.createElement('div');
+  box.className = 'img-broken';
+  box.contentEditable = 'false';
+  box.textContent = 'Não foi possível mostrar esta imagem. A verificar…';
+  fig.prepend(box);
+  let why = '';
+  try {
+    const r = await fetch(img.src, { cache: 'no-store' });
+    const type = r.headers.get('content-type') || '?';
+    const buf = new Uint8Array(await r.arrayBuffer());
+    const head = Array.from(buf.slice(0, 16));
+    const ascii = String.fromCharCode(...head.map((b) => (b >= 32 && b < 127 ? b : 46)));
+    const kind = head[0] === 0xff && head[1] === 0xd8 ? 'JPEG' : ascii.startsWith('.PNG') ? 'PNG' : ascii.startsWith('GIF8') ? 'GIF'
+      : ascii.slice(4, 12).match(/ftyp(heic|heix|mif1|hevc)/) ? 'HEIC' : ascii.startsWith('%PDF') ? 'PDF' : ascii.startsWith('RIFF') ? 'WEBP'
+      : /^\s*[{<]/.test(ascii) ? 'texto' : 'desconhecido';
+    why = r.ok
+      ? `O servidor enviou ${buf.length < 1024 ? buf.length + ' bytes' : (buf.length / 1024).toFixed(0) + ' KB'} do tipo "${type}", com conteúdo ${kind}.` + (kind === 'HEIC' ? ' As fotografias HEIC (iPhone) só abrem no Safari.' : '')
+      : `O servidor respondeu ${r.status}.`;
+  } catch (e: any) {
+    why = 'Sem ligação ao servidor.';
+  }
+  box.textContent = 'Não foi possível mostrar esta imagem. ' + why;
+}

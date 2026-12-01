@@ -1011,3 +1011,4 @@ html.td-active, html.td-active body { overflow: hidden; overscroll-behavior: non
 .att-report p { margin: 0; }
 .att-lost { margin: 0; padding-left: 18px; max-height: 240px; overflow: auto; display: grid; gap: 2px; }
 .att-lost .link-btn { padding: 0; text-align: left; }
+.img-broken { font-size: 13px; color: var(--text-2); background: var(--bg-3); border: 1px dashed var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
