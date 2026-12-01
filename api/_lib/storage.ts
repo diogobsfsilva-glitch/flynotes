@@ -31,7 +31,10 @@ export async function readFile(id: string): Promise<{ stream: ReadableStream | U
   safeId(id);
   if (useBlob()) {
     const { get } = await import('@vercel/blob');
-    const r = await get(`files/${id}`, { access: 'private' });
+    let r = await get(`files/${id}`, { access: 'private' }).catch(() => null);
+    // A cache da Vercel pode ter guardado um "não encontrado" de quando o ficheiro ainda estava a ser enviado:
+    // nesse caso lê diretamente do armazenamento.
+    if (!r || r.statusCode !== 200 || !r.stream) r = await get(`files/${id}`, { access: 'private', useCache: false }).catch(() => null);
     if (!r || r.statusCode !== 200 || !r.stream) return null;
     return { stream: r.stream, contentType: r.blob.contentType || 'application/octet-stream', size: r.blob.size };
   }

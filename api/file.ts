@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   }
   const id = url.searchParams.get('id') || '';
   const f = await readFile(id).catch(() => null);
-  if (!f) return json({ error: 'não encontrado' }, { status: 404 });
+  if (!f) return json({ error: 'não encontrado' }, { status: 404, headers: { 'cache-control': 'no-store' } });
   const headers: Record<string, string> = {
     'content-type': f.contentType,
     'cache-control': 'private, max-age=31536000, immutable',
