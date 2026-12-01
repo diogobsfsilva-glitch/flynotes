@@ -2,6 +2,13 @@
 import { isAuthed, json, unauthorized } from './_lib/auth.js';
 import { blobEnabled } from './_lib/storage.js';
 
+// GET -> indica se o carregamento direto para o Vercel Blob está disponível.
+// Sem Blob (aplicação de computador, instalação manual) os ficheiros grandes vão por PUT /api/file.
+export async function GET(req: Request) {
+  if (!isAuthed(req)) return unauthorized();
+  return json({ enabled: blobEnabled() });
+}
+
 export async function POST(req: Request) {
   if (!blobEnabled()) return json({ error: 'blob indisponível' }, { status: 501 });
   const body = await req.json();

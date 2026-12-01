@@ -225,8 +225,20 @@ async function processUploads() {
 
 const DIRECT_LIMIT = 4 * 1024 * 1024;
 
+// O Vercel Blob só existe na instalação na nuvem; na aplicação de computador tudo vai por /api/file
+let blobAvailable: Promise<boolean> | null = null;
+function hasBlobStore(): Promise<boolean> {
+  blobAvailable ??= fetch('/api/blob-upload')
+    .then(async (r) => {
+      if (r.status === 401) { const e: any = new Error('sessão'); e.status = 401; throw e; }
+      return r.ok ? !!(await r.json()).enabled : true; // servidor antigo sem GET: assume Blob
+    })
+    .catch((e) => { blobAvailable = null; throw e; });
+  return blobAvailable;
+}
+
 async function uploadBlob(id: string, blob: Blob, mime: string) {
-  if (blob.size <= DIRECT_LIMIT) {
+  if (blob.size <= DIRECT_LIMIT || !(await hasBlobStore())) {
     const r = await fetch('/api/file?id=' + encodeURIComponent(id), {
       method: 'PUT',
       headers: { 'content-type': mime || 'application/octet-stream' },
