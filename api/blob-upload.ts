@@ -1,12 +1,15 @@
 // Carregamento direto de ficheiros grandes (> 4 MB) e migração de anexos.
+//   GET ?health=1                         -> { mode, r2 } estado do armazenamento (sem sessão)
 //   GET                                   -> { mode: 'r2' | 'blob' | 'fs', enabled } (enabled = Vercel Blob direto)
 //   POST { action: 'presign', id, type }  -> { url } endereço assinado para PUT direto no Cloudflare R2
 //   POST { action: 'migrate', cursor? }   -> copia um lote de anexos do Vercel Blob para o R2
 //   POST (corpo do @vercel/blob/client)   -> tokens para carregamento direto no Vercel Blob
 import { isAuthed, json, unauthorized } from './_lib/auth.js';
-import { blobEnabled, storageMode, presignUpload, migrateBatch } from './_lib/storage.js';
+import { blobEnabled, storageMode, presignUpload, migrateBatch, r2Health } from './_lib/storage.js';
 
 export async function GET(req: Request) {
+  // ?health=1: estado do armazenamento, sem sessão (não revela dados nem chaves)
+  if (new URL(req.url).searchParams.get('health')) return json({ mode: storageMode(), r2: await r2Health() });
   if (!isAuthed(req)) return unauthorized();
   return json({ mode: storageMode(), enabled: blobEnabled() });
 }

@@ -81,6 +81,18 @@ async function r2List(prefix: string): Promise<{ pathname: string; size: number;
 }
 const decodeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
+/** Testa as chaves e o bucket do R2 sem ler nem escrever dados: pede um objeto que não existe. */
+export async function r2Health(): Promise<string> {
+  if (!r2Enabled()) return 'não configurado';
+  try {
+    const r = await r2Fetch('_health/' + Date.now(), { method: 'HEAD' });
+    if (r.status === 404) return 'ok';
+    return r.status === 403 ? 'chaves recusadas (403)' : `resposta inesperada (${r.status})`;
+  } catch (e: any) {
+    return 'sem ligação: ' + String(e?.message || e).slice(0, 100);
+  }
+}
+
 /** Endereço assinado (15 minutos) para o navegador enviar um ficheiro grande diretamente para o R2. */
 export async function presignUpload(id: string, contentType: string): Promise<string> {
   safeId(id);
