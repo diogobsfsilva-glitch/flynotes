@@ -226,20 +226,23 @@ async function processUploads() {
 
 const DIRECT_LIMIT = 4 * 1024 * 1024;
 
-// O Vercel Blob só existe na instalação na nuvem; na aplicação de computador tudo vai por /api/file
-let blobAvailable: Promise<boolean> | null = null;
-function hasBlobStore(): Promise<boolean> {
-  blobAvailable ??= fetch('/api/blob-upload')
+// Onde ficam os anexos: Cloudflare R2, Vercel Blob (instalação na nuvem) ou disco (aplicação de computador)
+let storeMode: Promise<'r2' | 'blob' | 'fs'> | null = null;
+function uploadMode(): Promise<'r2' | 'blob' | 'fs'> {
+  storeMode ??= fetch('/api/blob-upload')
     .then(async (r) => {
       if (r.status === 401) { const e: any = new Error('sessão'); e.status = 401; throw e; }
-      return r.ok ? !!(await r.json()).enabled : true; // servidor antigo sem GET: assume Blob
+      if (!r.ok) return 'blob' as const; // servidor antigo sem GET
+      const j = await r.json();
+      return (j.mode || (j.enabled ? 'blob' : 'fs')) as 'r2' | 'blob' | 'fs';
     })
-    .catch((e) => { blobAvailable = null; throw e; });
-  return blobAvailable;
+    .catch((e) => { storeMode = null; throw e; });
+  return storeMode;
 }
 
 async function uploadBlob(id: string, blob: Blob, mime: string) {
-  if (blob.size <= DIRECT_LIMIT || !(await hasBlobStore())) {
+  const mode = blob.size <= DIRECT_LIMIT ? 'fs' : await uploadMode();
+  if (mode === 'fs') {
     const r = await fetch('/api/file?id=' + encodeURIComponent(id), {
       method: 'PUT',
       headers: { 'content-type': mime || 'application/octet-stream' },
@@ -250,6 +253,16 @@ async function uploadBlob(id: string, blob: Blob, mime: string) {
       err.status = r.status;
       throw err;
     }
+    return;
+  }
+  if (mode === 'r2') {
+    // Ficheiros grandes: envio direto para o Cloudflare R2 com um endereço assinado
+    const type = mime || 'application/octet-stream';
+    const p = await fetch('/api/blob-upload', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'presign', id, type }) });
+    if (!p.ok) { const err: any = new Error('Sem autorização para enviar o anexo'); err.status = p.status; throw err; }
+    const { url } = await p.json();
+    const r = await fetch(url, { method: 'PUT', headers: { 'content-type': type }, body: blob }).catch(() => null);
+    if (!r?.ok) throw new Error(r ? `O Cloudflare R2 recusou o anexo (${r.status})` : 'Não foi possível ligar ao Cloudflare R2 (verifique a configuração CORS do bucket)');
     return;
   }
   // Ficheiros grandes: carregamento direto para o Vercel Blob

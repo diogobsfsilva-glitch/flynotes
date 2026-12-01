@@ -12,6 +12,7 @@ Este guia explica, passo a passo, como ter a sua própria FlyNotes a funcionar e
 6. [Primeiros passos](#6-primeiros-passos)
 7. [Web Clipper (Chrome e Edge)](#7-web-clipper-chrome-e-edge)
 8. [Opcional: notificações e lembretes ao minuto](#8-opcional-notificações-e-lembretes-ao-minuto)
+   - [Opcional: anexos no Cloudflare R2 (10 GB grátis)](#opcional-anexos-no-cloudflare-r2-10-gb-grátis)
 9. [Atualizar para uma versão nova](#9-atualizar-para-uma-versão-nova)
 10. [Cópias de segurança](#10-cópias-de-segurança)
 11. [Resolução de problemas](#11-resolução-de-problemas)
@@ -209,6 +210,45 @@ O plano gratuito da Vercel só permite uma tarefa automática por dia (faz a có
 1. Acrescente a variável `CRON_SECRET` (um texto aleatório) e faça *Redeploy*.
 2. Num serviço gratuito como o [cron-job.org](https://cron-job.org), crie uma tarefa que abra, de minuto a minuto, o endereço
    `https://O-SEU-ENDEREÇO/api/cron?job=tick&key=O-SEU-CRON_SECRET`.
+
+### Opcional: anexos no Cloudflare R2 (10 GB grátis)
+
+*Só para a opção A (nuvem).* O armazenamento de ficheiros gratuito da Vercel (Blob) tem limites mensais baixos. Com muitas imagens e PDF (por exemplo, depois de importar notas do Evernote), a Vercel pode suspender o armazenamento e os anexos deixam de abrir. O Cloudflare R2 tem 10 GB gratuitos e não cobra as transferências.
+
+1. **Crie uma conta** em [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up) (gratuita).
+2. No menu da esquerda, abra **R2 Object Storage** e ative o serviço. A Cloudflare pede um cartão ou PayPal, mas não cobra nada dentro do plano gratuito (10 GB de espaço e milhões de operações por mês).
+3. Clique em **Create bucket**, dê o nome `flynotes` e deixe a localização automática. Clique em **Create bucket**.
+4. **Permita os envios a partir da sua FlyNotes:** no bucket, abra **Settings → CORS Policy → Add CORS policy**, apague o que lá estiver e cole o texto abaixo, trocando o endereço pelo da sua FlyNotes. Guarde.
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://flynotes-xxxx.vercel.app"],
+       "AllowedMethods": ["PUT", "GET"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+5. **Crie as chaves de acesso:** volte à página **R2 Object Storage** e clique em **Manage API tokens** (ou **API → Manage API tokens**) → **Create API token**.
+   - Permissions: **Object Read & Write**.
+   - Specify bucket(s): **Apply to specific buckets only** → `flynotes`.
+   - Clique em **Create API Token**. Aparecem o **Access Key ID** e o **Secret Access Key**: copie-os já, porque o segundo só é mostrado uma vez.
+6. Copie também o **Account ID**, que aparece na página **R2 Object Storage**, do lado direito.
+7. Na Vercel, abra o projeto da FlyNotes → **Settings → Environment Variables** e acrescente quatro variáveis (ambiente *Production*, *Preview* e *Development*):
+
+   | Nome | Valor |
+   |---|---|
+   | `R2_ACCOUNT_ID` | o Account ID |
+   | `R2_ACCESS_KEY_ID` | o Access Key ID |
+   | `R2_SECRET_ACCESS_KEY` | o Secret Access Key (marque **Sensitive**) |
+   | `R2_BUCKET` | `flynotes` |
+
+   **Não apague** a variável `BLOB_READ_WRITE_TOKEN`: é com ela que a FlyNotes vai buscar os anexos antigos ao Blob.
+8. Em **Deployments**, abra o mais recente → **⋯ → Redeploy**.
+
+A partir daí, os anexos novos vão para o R2. Os antigos são copiados do Blob para o R2 automaticamente, à medida que são abertos. Para copiar todos de uma vez, use **Definições → Imagens e anexos → Verificar → Copiar todos agora**. Se a Vercel tiver suspendido o Blob, a cópia só é possível quando os limites mensais voltarem a zero (o painel da Vercel mostra a data em **Storage → Usage**). Quando estiverem todos copiados, pode apagar o armazenamento Blob na Vercel.
 
 ---
 

@@ -1,17 +1,35 @@
-// Emite tokens para carregamento direto de ficheiros grandes (> 4 MB) para o Vercel Blob.
+// Carregamento direto de ficheiros grandes (> 4 MB) e migração de anexos.
+//   GET                                   -> { mode: 'r2' | 'blob' | 'fs', enabled } (enabled = Vercel Blob direto)
+//   POST { action: 'presign', id, type }  -> { url } endereço assinado para PUT direto no Cloudflare R2
+//   POST { action: 'migrate', cursor? }   -> copia um lote de anexos do Vercel Blob para o R2
+//   POST (corpo do @vercel/blob/client)   -> tokens para carregamento direto no Vercel Blob
 import { isAuthed, json, unauthorized } from './_lib/auth.js';
-import { blobEnabled } from './_lib/storage.js';
+import { blobEnabled, storageMode, presignUpload, migrateBatch } from './_lib/storage.js';
 
-// GET -> indica se o carregamento direto para o Vercel Blob está disponível.
-// Sem Blob (aplicação de computador, instalação manual) os ficheiros grandes vão por PUT /api/file.
 export async function GET(req: Request) {
   if (!isAuthed(req)) return unauthorized();
-  return json({ enabled: blobEnabled() });
+  return json({ mode: storageMode(), enabled: blobEnabled() });
 }
 
 export async function POST(req: Request) {
+  const body = await req.json().catch(() => null);
+  if (body?.action === 'presign') {
+    if (!isAuthed(req)) return unauthorized();
+    if (storageMode() !== 'r2') return json({ error: 'R2 não configurado' }, { status: 501 });
+    const id = String(body.id || '');
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) return json({ error: 'id inválido' }, { status: 400 });
+    return json({ url: await presignUpload(id, String(body.type || 'application/octet-stream').slice(0, 200)) });
+  }
+  if (body?.action === 'migrate') {
+    if (!isAuthed(req)) return unauthorized();
+    try {
+      return json(await migrateBatch(typeof body.cursor === 'string' ? body.cursor : undefined));
+    } catch (e: any) {
+      return json({ error: String(e?.message || e) }, { status: 502 });
+    }
+  }
+
   if (!blobEnabled()) return json({ error: 'blob indisponível' }, { status: 501 });
-  const body = await req.json();
   const { handleUpload } = await import('@vercel/blob/client');
   // O pedido de token exige sessão; o callback de conclusão vem da Vercel e é validado pela biblioteca.
   if (body?.type === 'blob.generate-client-token' && !isAuthed(req)) return unauthorized();

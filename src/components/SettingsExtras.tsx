@@ -6,7 +6,7 @@ import { enablePush, disablePush, testPush, currentSubscription, pushSupported, 
 import { registerPasskey, passkeyStatus, deletePasskey, passkeysSupported, deviceName } from '../lib/passkeys';
 import { syncNow } from '../lib/sync';
 import { indexPendingPdfs } from '../lib/pdfText';
-import { checkAttachments, type AttachmentReport } from '../lib/files';
+import { checkAttachments, migrateAttachments, type AttachmentReport } from '../lib/files';
 import { openNote } from '../lib/router';
 
 export function BackupsSection() {
@@ -258,6 +258,16 @@ export function AttachmentsSection() {
     catch (e: any) { setErr(e?.message || String(e)); }
     finally { setBusy(null); }
   };
+  const migrate = async () => {
+    setBusy('A copiar…'); setErr('');
+    try {
+      const r = await migrateAttachments((n) => setBusy(`A copiar… ${n}`));
+      if (r.failed) setErr(`${r.copied} copiados; ${r.failed} não foi possível copiar. ${r.error || ''}`);
+      else toast(`${r.copied} anexos copiados para o Cloudflare R2.`);
+      setRep(await checkAttachments());
+    } catch (e: any) { setErr(e?.message || String(e)); }
+    finally { setBusy(null); }
+  };
   return (
     <section className="settings-card">
       <h3><Icon name="image" size={16} /> Imagens e anexos</h3>
@@ -266,6 +276,10 @@ export function AttachmentsSection() {
       {err && <p className="danger-text">{err}</p>}
       {rep && (
         <div className="att-report">
+          {rep.inBlob > 0 && (
+            <p>📦 {rep.inBlob} anexos ainda estão no armazenamento antigo (Vercel Blob) e vão sendo copiados para o Cloudflare R2 à medida que são abertos.{' '}
+              <button className="link-btn" disabled={!!busy} onClick={migrate}>Copiar todos agora</button></p>
+          )}
           {rep.missing === 0 ? (
             <p>✅ Os {rep.total} anexos das notas estão todos no servidor.</p>
           ) : (

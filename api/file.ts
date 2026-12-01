@@ -1,18 +1,19 @@
 import { isAuthed, json, unauthorized } from './_lib/auth.js';
-import { saveFile, readFile, deleteFile, fileExists } from './_lib/storage.js';
+import { saveFile, readFile, deleteFile, fileStatus } from './_lib/storage.js';
 
 // GET /api/file?id=...  -> devolve o anexo
 // PUT /api/file?id=...  -> carrega o anexo (corpo binário, até ~4 MB)
 // DELETE /api/file?id=... -> apaga o anexo
-// GET /api/file?check=id1,id2,... -> { missing: [...] } (diagnóstico: anexos que não estão no servidor)
+// GET /api/file?check=id1,id2,... -> { missing: [...], inBlob: [...] } (diagnóstico: anexos que não estão no servidor)
 export async function GET(req: Request) {
   if (!isAuthed(req)) return unauthorized();
   const url = new URL(req.url);
   const check = url.searchParams.get('check');
   if (check !== null) {
     const ids = check.split(',').filter((x) => /^[A-Za-z0-9_-]{6,64}$/.test(x)).slice(0, 100);
-    const res = await Promise.all(ids.map((id) => fileExists(id).catch(() => true)));
-    return json({ missing: ids.filter((_, i) => !res[i]) });
+    const res = await Promise.all(ids.map((id) => fileStatus(id).catch(() => 'yes' as const)));
+    // inBlob: existem, mas só no Vercel Blob (ainda por copiar para o R2)
+    return json({ missing: ids.filter((_, i) => res[i] === 'no'), inBlob: ids.filter((_, i) => res[i] === 'blob') });
   }
   const id = url.searchParams.get('id') || '';
   const f = await readFile(id).catch(() => null);

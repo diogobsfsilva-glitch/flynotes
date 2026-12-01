@@ -127,6 +127,7 @@ export async function downscaleImage(file: File, max = 2400): Promise<Blob> {
 export interface AttachmentReport {
   total: number;
   missing: number;
+  inBlob: number; // no Vercel Blob, ainda por copiar para o R2
   recovered: number; // enviados de novo a partir deste dispositivo
   lost: { noteId: string; title: string; count: number }[]; // em falta e sem cópia neste dispositivo
   pendingHere: number;
@@ -142,11 +143,14 @@ export async function checkAttachments(onProgress?: (done: number, total: number
   for (const n of notes) for (const m of String(n.content || '').matchAll(re)) byFile.set(m[1], n.id);
   const ids = [...byFile.keys()];
   const missing: string[] = [];
+  let inBlob = 0;
   for (let i = 0; i < ids.length; i += 100) {
     const batch = ids.slice(i, i + 100);
     const r = await fetch('/api/file?check=' + batch.join(','));
     if (!r.ok) throw new Error(r.status === 401 ? 'Sessão terminada. Entre de novo.' : `O servidor respondeu ${r.status}`);
-    missing.push(...(await r.json()).missing);
+    const j = await r.json();
+    missing.push(...j.missing);
+    inBlob += (j.inBlob || []).length;
     onProgress?.(Math.min(i + 100, ids.length), ids.length);
   }
   // Reenvia o que existir aqui: na fila de envio ou na cache local
@@ -172,9 +176,30 @@ export async function checkAttachments(onProgress?: (done: number, total: number
   return {
     total: ids.length,
     missing: missing.length,
+    inBlob,
     recovered,
     lost: [...lostByNote].map(([noteId, count]) => ({ noteId, title: titles.get(noteId) || noteId, count })).sort((a, b) => a.title.localeCompare(b.title, 'pt')),
     pendingHere: pending.length,
     lastError: pending.find((p) => p.error)?.error,
   };
+}
+
+/** Copia para o Cloudflare R2 os anexos que ainda estão no Vercel Blob (em lotes, no servidor). */
+export async function migrateAttachments(onProgress?: (copied: number) => void): Promise<{ copied: number; failed: number; error?: string }> {
+  let cursor: string | undefined;
+  let copied = 0, failed = 0;
+  let error: string | undefined;
+  do {
+    const r = await fetch('/api/blob-upload', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'migrate', cursor }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `O servidor respondeu ${r.status}`);
+    copied += j.copied || 0;
+    failed += j.failed || 0;
+    error ??= j.error;
+    onProgress?.(copied);
+    cursor = j.cursor;
+    // Se o Blob não deixa ler nada, não vale a pena continuar a percorrer a lista
+    if (j.failed && !j.copied && !j.skipped) break;
+  } while (cursor);
+  return { copied, failed, error };
 }
