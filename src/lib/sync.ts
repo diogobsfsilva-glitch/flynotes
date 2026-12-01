@@ -219,6 +219,7 @@ async function processUploads() {
       // Erros de rede/sessão interrompem a sincronização; outros ficam para nova tentativa
       if (e?.status === 401 || e instanceof TypeError) throw e;
       console.warn('Anexo por carregar', up.name, e);
+      await db.uploads.update(up.id, { error: String(e?.message || e).slice(0, 200) + (e?.status ? ` (${e.status})` : '') }).catch(() => {});
     }
   }
 }
@@ -245,7 +246,7 @@ async function uploadBlob(id: string, blob: Blob, mime: string) {
       body: blob,
     });
     if (!r.ok) {
-      const err: any = new Error('Falha ao carregar anexo');
+      const err: any = new Error('O servidor recusou o anexo');
       err.status = r.status;
       throw err;
     }

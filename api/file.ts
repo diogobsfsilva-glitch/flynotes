@@ -1,12 +1,19 @@
 import { isAuthed, json, unauthorized } from './_lib/auth.js';
-import { saveFile, readFile, deleteFile } from './_lib/storage.js';
+import { saveFile, readFile, deleteFile, fileExists } from './_lib/storage.js';
 
 // GET /api/file?id=...  -> devolve o anexo
 // PUT /api/file?id=...  -> carrega o anexo (corpo binário, até ~4 MB)
 // DELETE /api/file?id=... -> apaga o anexo
+// GET /api/file?check=id1,id2,... -> { missing: [...] } (diagnóstico: anexos que não estão no servidor)
 export async function GET(req: Request) {
   if (!isAuthed(req)) return unauthorized();
   const url = new URL(req.url);
+  const check = url.searchParams.get('check');
+  if (check !== null) {
+    const ids = check.split(',').filter((x) => /^[A-Za-z0-9_-]{6,64}$/.test(x)).slice(0, 100);
+    const res = await Promise.all(ids.map((id) => fileExists(id).catch(() => true)));
+    return json({ missing: ids.filter((_, i) => !res[i]) });
+  }
   const id = url.searchParams.get('id') || '';
   const f = await readFile(id).catch(() => null);
   if (!f) return json({ error: 'não encontrado' }, { status: 404 });

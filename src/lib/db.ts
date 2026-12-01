@@ -109,6 +109,8 @@ export interface PendingUpload {
   blob: Blob;
   name: string;
   mime: string;
+  /** Última falha ao enviar (para o diagnóstico de anexos) */
+  error?: string;
 }
 
 class FlyDB extends Dexie {

@@ -44,6 +44,18 @@ export async function readFile(id: string): Promise<{ stream: ReadableStream | U
   }
 }
 
+export async function fileExists(id: string): Promise<boolean> {
+  safeId(id);
+  if (useBlob()) {
+    const { head } = await import('@vercel/blob');
+    try { await head(`files/${id}`); return true; } catch (e: any) {
+      if (e?.name === 'BlobNotFoundError' || /not.?found/i.test(String(e?.message))) return false;
+      throw e;
+    }
+  }
+  return fs.stat(path.join(localDir(), id)).then(() => true, () => false);
+}
+
 export async function deleteFile(id: string) {
   safeId(id);
   if (useBlob()) {

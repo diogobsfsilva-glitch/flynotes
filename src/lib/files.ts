@@ -122,3 +122,59 @@ export async function downscaleImage(file: File, max = 2400): Promise<Blob> {
     return file;
   }
 }
+
+// ---------- Diagnóstico de anexos ----------
+export interface AttachmentReport {
+  total: number;
+  missing: number;
+  recovered: number; // enviados de novo a partir deste dispositivo
+  lost: { noteId: string; title: string; count: number }[]; // em falta e sem cópia neste dispositivo
+  pendingHere: number;
+  lastError?: string;
+}
+
+/** Verifica se os anexos usados nas notas existem no servidor e reenvia os que este dispositivo ainda tiver. */
+export async function checkAttachments(onProgress?: (done: number, total: number) => void): Promise<AttachmentReport> {
+  const { syncNow } = await import('./sync');
+  const notes = (await db.notes.toArray()).filter((n: any) => !n.trashed);
+  const byFile = new Map<string, string>(); // ficheiro -> nota
+  const re = /(?:\/api\/file\?id=|data-id=")([A-Za-z0-9_-]{6,64})/g;
+  for (const n of notes) for (const m of String(n.content || '').matchAll(re)) byFile.set(m[1], n.id);
+  const ids = [...byFile.keys()];
+  const missing: string[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100);
+    const r = await fetch('/api/file?check=' + batch.join(','));
+    if (!r.ok) throw new Error(r.status === 401 ? 'Sessão terminada. Entre de novo.' : `O servidor respondeu ${r.status}`);
+    missing.push(...(await r.json()).missing);
+    onProgress?.(Math.min(i + 100, ids.length), ids.length);
+  }
+  // Reenvia o que existir aqui: na fila de envio ou na cache local
+  let recovered = 0;
+  const lostByNote = new Map<string, number>();
+  const cache = await caches.open('flynotes-files').catch(() => null);
+  for (const id of missing) {
+    if (await db.uploads.get(id)) { recovered++; continue; }
+    const hit = await cache?.match(fileUrl(id));
+    if (hit) {
+      const blob = await hit.blob();
+      const meta = await db.files.get(id);
+      await db.uploads.put({ id, blob, name: meta?.name || id, mime: meta?.mime || blob.type || 'application/octet-stream' });
+      recovered++;
+      continue;
+    }
+    const noteId = byFile.get(id)!;
+    lostByNote.set(noteId, (lostByNote.get(noteId) || 0) + 1);
+  }
+  if (recovered) await syncNow().catch(() => {});
+  const pending = await db.uploads.toArray();
+  const titles = new Map(notes.map((n) => [n.id, n.title || 'Sem título']));
+  return {
+    total: ids.length,
+    missing: missing.length,
+    recovered,
+    lost: [...lostByNote].map(([noteId, count]) => ({ noteId, title: titles.get(noteId) || noteId, count })).sort((a, b) => a.title.localeCompare(b.title, 'pt')),
+    pendingHere: pending.length,
+    lastError: pending.find((p) => p.error)?.error,
+  };
+}

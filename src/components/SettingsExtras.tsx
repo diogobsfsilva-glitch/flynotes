@@ -6,6 +6,8 @@ import { enablePush, disablePush, testPush, currentSubscription, pushSupported, 
 import { registerPasskey, passkeyStatus, deletePasskey, passkeysSupported, deviceName } from '../lib/passkeys';
 import { syncNow } from '../lib/sync';
 import { indexPendingPdfs } from '../lib/pdfText';
+import { checkAttachments, type AttachmentReport } from '../lib/files';
+import { openNote } from '../lib/router';
 
 export function BackupsSection() {
   const [list, setList] = useState<{ pathname: string; size: number; uploadedAt: number }[] | null>(null);
@@ -243,5 +245,49 @@ export function PdfIndexButton() {
       setState('');
       toast(n ? `${n} PDF(s) tornados pesquisáveis` : 'Todos os PDFs já estão pesquisáveis');
     }}><Icon name="search" size={15} /> {state || 'Tornar PDFs pesquisáveis'}</button>
+  );
+}
+
+export function AttachmentsSection() {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [rep, setRep] = useState<AttachmentReport | null>(null);
+  const [err, setErr] = useState('');
+  const run = async () => {
+    setBusy('A verificar…'); setErr(''); setRep(null);
+    try { setRep(await checkAttachments((d, t) => setBusy(`A verificar… ${d} de ${t}`))); }
+    catch (e: any) { setErr(e?.message || String(e)); }
+    finally { setBusy(null); }
+  };
+  return (
+    <section className="settings-card">
+      <h3><Icon name="image" size={16} /> Imagens e anexos</h3>
+      <p className="muted">Se alguma imagem ou anexo aparecer com um ponto de interrogação, verifique aqui. Os que este dispositivo ainda tiver são enviados de novo.</p>
+      <button className="btn" onClick={run} disabled={!!busy}>{busy || 'Verificar imagens e anexos'}</button>
+      {err && <p className="danger-text">{err}</p>}
+      {rep && (
+        <div className="att-report">
+          {rep.missing === 0 ? (
+            <p>✅ Os {rep.total} anexos das notas estão todos no servidor.</p>
+          ) : (
+            <>
+              <p><strong>{rep.missing}</strong> de {rep.total} anexos não estão no servidor.</p>
+              {rep.recovered > 0 && <p>🔄 {rep.recovered} estão neste dispositivo e vão ser enviados agora (pode demorar alguns minutos).</p>}
+              {rep.lost.length > 0 && (
+                <>
+                  <p>⚠️ {rep.missing - rep.recovered} não estão neste dispositivo. Abra a FlyNotes no dispositivo onde importou ou criou estas notas e repita a verificação; se já não os tiver, importe de novo essas notas do Evernote. Notas afetadas ({rep.lost.length}):</p>
+                  <ul className="att-lost">
+                    {rep.lost.slice(0, 50).map((l) => (
+                      <li key={l.noteId}><button className="link-btn" onClick={() => openNote(l.noteId)}>{l.title}</button> <span className="muted">({l.count})</span></li>
+                    ))}
+                    {rep.lost.length > 50 && <li className="muted">… e mais {rep.lost.length - 50}</li>}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+          {rep.pendingHere > 0 && <p className="muted">Neste dispositivo há {rep.pendingHere} anexos à espera de envio.{rep.lastError ? ` Último erro: ${rep.lastError}` : ''}</p>}
+        </div>
+      )}
+    </section>
   );
 }
