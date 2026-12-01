@@ -147,7 +147,8 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
       { label: 'Apoiar a FlyNotes (Ko-fi)', icon: 'star', onClick: () => window.open(SUPPORT_URL, '_blank', 'noopener') },
       { label: 'Sobre a FlyNotes', icon: 'info', onClick: () => showModal<void>((done) => (
         <Modal title="FlyNotes" onClose={done}>
-          <p>Versão {desktopVersion || '1.0'} — notas, tarefas e documentos, no computador e no telemóvel, com funcionamento offline.</p>
+          <p>Versão {desktopVersion || __APP_VERSION__} — notas, tarefas e documentos, no computador e no telemóvel, com funcionamento offline.</p>
+          <p className="muted">Compilada em {new Date(__BUILD_DATE__).toLocaleString('pt-PT', { dateStyle: 'long', timeStyle: 'short' })}.</p>
           <p className="muted">Os dados ficam na sua base de dados privada e os anexos no seu armazenamento.</p>
           <p>A FlyNotes é gratuita e de código aberto. Se lhe for útil, pode <a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer">apoiar o desenvolvimento no Ko-fi</a>.</p>
         </Modal>
@@ -192,6 +193,8 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
 }
 
 declare global {
+  const __APP_VERSION__: string;
+  const __BUILD_DATE__: string;
   interface Window {
     /** Presente só na aplicação de computador (Windows, Mac, Linux). */
     flynotesDesktop?: {
