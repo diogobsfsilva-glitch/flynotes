@@ -31,11 +31,24 @@ export async function readFile(id: string): Promise<{ stream: ReadableStream | U
   safeId(id);
   if (useBlob()) {
     const { get } = await import('@vercel/blob');
-    let r = await get(`files/${id}`, { access: 'private' }).catch(() => null);
+    const { head } = await import('@vercel/blob');
+    const why: string[] = [];
+    const tryGet = (opts: Record<string, unknown>, target = `files/${id}`) =>
+      get(target, { access: 'private', ...opts } as any).catch((e: any) => { why.push(`${e?.name}: ${e?.message}`); return null; });
+    let r = await tryGet({});
     // A cache da Vercel pode ter guardado um "não encontrado" de quando o ficheiro ainda estava a ser enviado:
     // nesse caso lê diretamente do armazenamento.
-    if (!r || r.statusCode !== 200 || !r.stream) r = await get(`files/${id}`, { access: 'private', useCache: false }).catch(() => null);
-    if (!r || r.statusCode !== 200 || !r.stream) return null;
+    if (!r || r.statusCode !== 200 || !r.stream) { why.push(`get: ${r ? r.statusCode : 'null'}`); r = await tryGet({ useCache: false }); }
+    if (!r || r.statusCode !== 200 || !r.stream) {
+      why.push(`get sem cache: ${r ? r.statusCode : 'null'}`);
+      // Último recurso: o endereço exato devolvido pelo head (cobre ficheiros guardados com outro caminho)
+      const h = await head(`files/${id}`).catch((e: any) => { why.push(`head: ${e?.name}`); return null; });
+      if (h) {
+        why.push(`head ok: ${h.pathname} ${h.size} ${h.contentType}`);
+        r = await tryGet({ useCache: false }, h.url);
+      }
+    }
+    if (!r || r.statusCode !== 200 || !r.stream) { console.error('[file] não foi possível ler', id, why.join(' | ')); return null; }
     return { stream: r.stream, contentType: r.blob.contentType || 'application/octet-stream', size: r.blob.size };
   }
   try {
