@@ -26,6 +26,9 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
   const [sort] = useLocalPref<string>('sort', 'updated');
   const [theme] = useLocalPref<string>('theme', 'system');
   const [sideTheme] = useLocalPref<string>('sidebarTheme', 'dark');
+  const desktop = window.flynotesDesktop;
+  const [desktopVersion, setDesktopVersion] = useState('');
+  useEffect(() => { desktop?.info().then((i) => i && setDesktopVersion(i.version)).catch(() => {}); }, [desktop]);
 
   useEffect(() => {
     if (!open) return;
@@ -133,11 +136,18 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
       { label: 'Definições', icon: 'settings', onClick: () => navigate('settings') },
     ] },
     { id: 'help', label: 'Ajuda', items: [
+      ...(desktop ? [
+        { label: 'Procurar atualizações', icon: 'download', onClick: () => desktop.run('updates') },
+        { label: 'Usar no telemóvel (mesma rede Wi-Fi)', icon: 'globe', onClick: () => desktop.run('phone') },
+        { label: 'Abrir a pasta dos dados', icon: 'files', onClick: () => desktop.run('dataFolder') },
+        { label: 'Guia de instalação e ajuda', icon: 'info', onClick: () => desktop.run('guide') },
+        { divider: true },
+      ] : []),
       { label: 'Sintaxe de pesquisa e atalhos', icon: 'search', onClick: () => navigate('settings') },
       { label: 'Apoiar a FlyNotes (Ko-fi)', icon: 'star', onClick: () => window.open(SUPPORT_URL, '_blank', 'noopener') },
       { label: 'Sobre a FlyNotes', icon: 'info', onClick: () => showModal<void>((done) => (
         <Modal title="FlyNotes" onClose={done}>
-          <p>Versão 1.0 — notas, tarefas e documentos, no computador e no telemóvel, com funcionamento offline.</p>
+          <p>Versão {desktopVersion || '1.0'} — notas, tarefas e documentos, no computador e no telemóvel, com funcionamento offline.</p>
           <p className="muted">Os dados ficam na sua base de dados privada e os anexos no seu armazenamento.</p>
           <p>A FlyNotes é gratuita e de código aberto. Se lhe for útil, pode <a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer">apoiar o desenvolvimento no Ko-fi</a>.</p>
         </Modal>
@@ -179,4 +189,14 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
       }} />
     </div>
   );
+}
+
+declare global {
+  interface Window {
+    /** Presente só na aplicação de computador (Windows, Mac, Linux). */
+    flynotesDesktop?: {
+      run: (action: 'updates' | 'dataFolder' | 'phone' | 'guide') => Promise<boolean>;
+      info: () => Promise<{ version: string; lan: boolean } | null>;
+    };
+  }
 }

@@ -32,4 +32,14 @@ await build({
   logLevel: 'warning',
   legalComments: 'none',
 });
+await build({
+  entryPoints: [path.join(desk, 'src', 'preload.ts')],
+  outfile: path.join(desk, 'build', 'preload.cjs'),
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+  external: ['electron'],
+  logLevel: 'warning',
+});
 console.log('Pacote pronto: desktop/build/main.cjs e desktop/web/');

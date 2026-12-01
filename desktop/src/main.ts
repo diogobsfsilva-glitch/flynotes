@@ -1,6 +1,6 @@
 // FlyNotes para computador (Windows, Mac, Linux): uma janela com a aplicação e, dentro dela,
 // o mesmo servidor da instalação local, com a base de dados guardada na pasta de dados do utilizador.
-import { app, BrowserWindow, Menu, dialog, shell, session, clipboard, nativeTheme } from 'electron';
+import { app, BrowserWindow, Menu, dialog, shell, session, clipboard, nativeTheme, ipcMain } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -69,7 +69,7 @@ function createWindow() {
     autoHideMenuBar: process.platform !== 'darwin',
     show: false,
     icon: path.join(__dirname, '..', 'resources', 'icon.png'),
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: true },
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: true, preload: path.join(__dirname, 'preload.cjs') },
   });
   if (prefs.bounds?.maximized) win.maximize();
   win.once('ready-to-show', () => win?.show());
@@ -90,6 +90,23 @@ function createWindow() {
     writePrefs(p);
   });
   win.on('closed', () => { win = null; });
+}
+
+const GUIDE_URL = () => `https://github.com/${REPO}/blob/main/docs/INSTALAR.md`;
+
+// Ações pedidas pelo menu Ajuda da própria aplicação (o menu do Windows fica escondido até carregar em Alt)
+function setupBridge() {
+  const fromApp = (e: Electron.IpcMainInvokeEvent) => e.sender === win?.webContents && e.senderFrame?.url.startsWith(baseUrl);
+  ipcMain.handle('fn:info', (e) => (fromApp(e) ? { version: app.getVersion(), lan: !!readPrefs().lan } : null));
+  ipcMain.handle('fn:action', (e, action: string) => {
+    if (!fromApp(e)) return false;
+    if (action === 'updates') checkUpdates(true);
+    else if (action === 'dataFolder') shell.openPath(userData);
+    else if (action === 'phone') showPhoneInfo();
+    else if (action === 'guide') shell.openExternal(GUIDE_URL());
+    else return false;
+    return true;
+  });
 }
 
 function buildMenu() {
@@ -114,7 +131,7 @@ function buildMenu() {
     { label: 'Ajuda', submenu: [
       { label: 'Abrir a pasta dos dados', click: () => shell.openPath(userData) },
       { label: 'Procurar atualizações', click: () => checkUpdates(true) },
-      { label: 'Guia de instalação e ajuda', click: () => shell.openExternal(`https://github.com/${REPO}/blob/main/docs/INSTALAR.md`) },
+      { label: 'Guia de instalação e ajuda', click: () => shell.openExternal(GUIDE_URL()) },
       { label: 'Apoiar a FlyNotes (Ko-fi)', click: () => shell.openExternal('https://ko-fi.com/dfs78035') },
       { type: 'separator' },
       { label: 'Ferramentas de programador', role: 'toggleDevTools' },
@@ -189,6 +206,7 @@ app.whenReady().then(async () => {
     app.exit(1);
     return;
   }
+  setupBridge();
   buildMenu();
   createWindow();
   if (firstRun) {
