@@ -121,7 +121,7 @@ async function blobExists(key: string): Promise<boolean> {
 async function migrateFromBlob(key: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
   if (!useBlob()) return null;
   const b = await blobGet(key).catch((e) => { console.error('[storage] Blob indisponível para', key, String(e?.message || e)); return null; });
-  if (!b) return null;
+  if (!b) { console.error('[storage] não existe no Blob', key); return null; }
   const bytes = new Uint8Array(await new Response(b.stream).arrayBuffer());
   await r2Put(key, bytes, b.contentType).catch((e) => console.error('[storage] cópia para o R2 falhou', key, String(e?.message || e)));
   return { bytes, contentType: b.contentType };

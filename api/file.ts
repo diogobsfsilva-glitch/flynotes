@@ -11,12 +11,14 @@ export async function GET(req: Request) {
   const check = url.searchParams.get('check');
   if (check !== null) {
     const ids = check.split(',').filter((x) => /^[A-Za-z0-9_-]{6,64}$/.test(x)).slice(0, 100);
-    const res = await Promise.all(ids.map((id) => fileStatus(id).catch(() => 'yes' as const)));
+    const res = await Promise.all(ids.map((id) => fileStatus(id).catch((e: any) => { console.error('[file] estado falhou', id, String(e?.message || e)); return 'yes' as const; })));
+    console.log('[file] verificação', ids.length, 'ficheiros:', res.filter((r) => r === 'yes').length, 'disponíveis,', res.filter((r) => r === 'blob').length, 'só no Blob,', res.filter((r) => r === 'no').length, 'em falta');
     // inBlob: existem, mas só no Vercel Blob (ainda por copiar para o R2)
     return json({ missing: ids.filter((_, i) => res[i] === 'no'), inBlob: ids.filter((_, i) => res[i] === 'blob') });
   }
   const id = url.searchParams.get('id') || '';
-  const f = await readFile(id).catch(() => null);
+  const f = await readFile(id).catch((e: any) => { console.error('[file] leitura falhou', id, String(e?.message || e)); return null; });
+  if (!f) console.error('[file] não encontrado', id);
   if (!f) return json({ error: 'não encontrado' }, { status: 404, headers: { 'cache-control': 'no-store' } });
   const headers: Record<string, string> = {
     'content-type': f.contentType,

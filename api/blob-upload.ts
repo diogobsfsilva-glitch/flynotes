@@ -26,8 +26,11 @@ export async function POST(req: Request) {
   if (body?.action === 'migrate') {
     if (!isAuthed(req)) return unauthorized();
     try {
-      return json(await migrateBatch(typeof body.cursor === 'string' ? body.cursor : undefined));
+      const r = await migrateBatch(typeof body.cursor === 'string' ? body.cursor : undefined);
+      console.log('[migrate] lote:', JSON.stringify(r));
+      return json(r);
     } catch (e: any) {
+      console.error('[migrate] falhou:', String(e?.message || e));
       return json({ error: String(e?.message || e) }, { status: 502 });
     }
   }
