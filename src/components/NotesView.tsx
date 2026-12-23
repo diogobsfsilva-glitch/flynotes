@@ -13,7 +13,9 @@ import { exportEnex } from '../lib/enex';
 import { setDragNotes, touchDragProps } from '../lib/dnd';
 import { download } from '../lib/util';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../lib/db';
+import { addTagsToNotes, notesWithTags, tagTree, type TagMatch } from '../lib/tags';
+import { tagClass, tagStyle } from './tagUi';
+import { db, editedOf, type Tag } from '../lib/db';
 
 type Sort = 'updated' | 'created' | 'title' | 'relevance';
 type Mode = 'snippets' | 'cards' | 'list';
@@ -34,6 +36,10 @@ export function NotesView({ route }: { route: Route }) {
   const trash = route.view === 'trash';
   const nbId = route.params.get('nb') || undefined;
   const tagId = route.params.get('tag') || undefined;
+  // Várias etiquetas: #/notes?tags=a,b&match=all|any (vista de etiquetas)
+  const tagKey = tagId || route.params.get('tags') || '';
+  const tagIds = useMemo(() => tagKey.split(',').filter(Boolean), [tagKey]);
+  const match: TagMatch = route.params.get('match') === 'any' ? 'any' : 'all';
   const stack = route.params.get('stack') || undefined;
   const filter = route.params.get('filter') || undefined;
   const q = route.params.get('q') || '';
@@ -41,7 +47,6 @@ export function NotesView({ route }: { route: Route }) {
   useEffect(() => setQuery(q), [q]);
 
   const nb = notebooks.find((n) => n.id === nbId);
-  const tag = tags.find((t) => t.id === tagId);
   const savedSearch = useLiveQuery(() => (route.params.get('ss') ? db.searches.get(route.params.get('ss')!) : undefined), [route.params.get('ss')]);
 
   const { list, title } = useMemo(() => {
@@ -53,12 +58,9 @@ export function NotesView({ route }: { route: Route }) {
       notes = notes.filter((n) => ids.has(n.notebookId));
       title = stack;
     }
-    if (tagId) {
-      const descendants = new Set([tagId]);
-      let grew = true;
-      while (grew) { grew = false; for (const t of tags) if (t.parentId && descendants.has(t.parentId) && !descendants.has(t.id)) { descendants.add(t.id); grew = true; } }
-      notes = notes.filter((n) => n.tagIds.some((t) => descendants.has(t)));
-      title = '#' + (tag?.name || 'etiqueta');
+    if (tagIds.length) {
+      notes = notesWithTags(notes, tagTree(tags), tagIds, match);
+      title = tagIds.map((id) => '#' + (tags.find((t) => t.id === id)?.name || 'etiqueta')).join(match === 'all' ? ' + ' : ' ou ');
     }
     if (filter === 'reminders') { notes = notes.filter((n) => n.reminderAt && !n.reminderDone); title = 'Lembretes'; }
     if (filter === 'untagged') { notes = notes.filter((n) => !n.tagIds.length); title = 'Notas sem etiqueta'; }
@@ -67,12 +69,12 @@ export function NotesView({ route }: { route: Route }) {
     if (q) title = savedSearch?.name || `Pesquisa: ${q}`;
     const s = q && sort === 'relevance' ? 'relevance' : sort;
     if (s !== 'relevance') {
-      hits = [...hits].sort((a, b) => s === 'title' ? (a.note.title || '').localeCompare(b.note.title || '', 'pt') : s === 'created' ? b.note.createdAt - a.note.createdAt : b.note.updatedAt - a.note.updatedAt);
+      hits = [...hits].sort((a, b) => s === 'title' ? (a.note.title || '').localeCompare(b.note.title || '', 'pt') : s === 'created' ? b.note.createdAt - a.note.createdAt : (trash ? b.note.updatedAt - a.note.updatedAt : editedOf(b.note) - editedOf(a.note)));
     }
     if (filter === 'reminders') hits.sort((a, b) => (a.note.reminderAt || 0) - (b.note.reminderAt || 0));
     if (!trash) hits.sort((a, b) => (b.note.pinned || 0) - (a.note.pinned || 0));
     return { list: hits.map((h) => h.note), title };
-  }, [all, trash, nbId, tagId, stack, filter, q, ctx, sort, nb, tag, notebooks, tags, savedSearch]);
+  }, [all, trash, nbId, tagIds, match, stack, filter, q, ctx, sort, nb, notebooks, tags, savedSearch]);
 
   const terms = useMemo(() => highlightTerms(q), [q]);
   const nbById = useMemo(() => new Map(notebooks.map((n) => [n.id, n])), [notebooks]);
@@ -80,7 +82,7 @@ export function NotesView({ route }: { route: Route }) {
   // Desenho progressivo da lista: 80 notas de cada vez, mais ao chegar ao fim (milhares de notas sem bloquear)
   const PAGE = 80;
   const [shown, setShown] = useState(PAGE);
-  useEffect(() => setShown(PAGE), [trash, nbId, tagId, stack, filter, q, sort]);
+  useEffect(() => setShown(PAGE), [trash, nbId, tagKey, match, stack, filter, q, sort]);
   const activeIdx = route.noteId ? list.findIndex((n) => n.id === route.noteId) : -1;
   const sentinelObs = useRef<IntersectionObserver | null>(null);
   const sentinel = useCallback((el: HTMLDivElement | null) => {
@@ -100,9 +102,8 @@ export function NotesView({ route }: { route: Route }) {
       if (!t) return;
       base = t;
     }
-    const tagIds = tagId ? [tagId] : [];
-    const n = await createNote({ ...base, notebookId: nbId || undefined, tagIds });
-    navigate('notes', n.id, nbId ? { nb: nbId } : tagId ? { tag: tagId } : {});
+    const n = await createNote({ ...base, notebookId: nbId || undefined, tagIds: match === 'all' ? tagIds : tagIds.slice(0, 1) });
+    navigate('notes', n.id, nbId ? { nb: nbId } : tagId ? { tag: tagId } : tagIds.length ? { tags: tagKey, match } : {});
   };
 
   const toggleSel = (id: string) => {
@@ -119,7 +120,7 @@ export function NotesView({ route }: { route: Route }) {
     if (action === 'move') { const to = await pickNotebook(); if (to) for (const id of ids) { const n = await db.notes.get(id); if (n) await put('notes', { ...n, notebookId: to }); } }
     if (action === 'tag') {
       const name = await askText('Adicionar etiqueta às notas selecionadas', { placeholder: 'Etiqueta' });
-      if (name?.trim()) { const t = await getOrCreateTag(name); for (const id of ids) { const n = await db.notes.get(id); if (n && !n.tagIds.includes(t.id)) await put('notes', { ...n, tagIds: [...n.tagIds, t.id] }); } }
+      if (name?.trim()) { const t = await getOrCreateTag(name); await addTagsToNotes(ids, [t.id]); }
     }
     if (action === 'export') { const notes = (await db.notes.bulkGet(ids)).filter(Boolean) as Note[]; download('flynotes-export.enex', await exportEnex(notes), 'application/xml'); }
     setSelected(new Set());
@@ -203,7 +204,7 @@ export function NotesView({ route }: { route: Route }) {
 ) : <>{list.slice(0, Math.max(shown, activeIdx + 20)).map((n) => (
           <NoteCard key={n.id} note={n} mode={mode} active={n.id === route.noteId} terms={terms} query={q}
             notebookName={!nbId ? nbById.get(n.notebookId)?.name : undefined}
-            tagNames={n.tagIds.map((id) => tagById.get(id)?.name).filter(Boolean) as string[]}
+            tags={n.tagIds.map((id) => tagById.get(id)).filter((t): t is Tag => !!t)}
             selecting={selecting} selected={selected.has(n.id)}
             dragIds={trash ? undefined : selecting && selected.has(n.id) ? [...selected] : [n.id]}
             touchDrag={!trash && coarse}
@@ -245,8 +246,8 @@ function isShortcutActive(settings: any, nbId?: string, tagId?: string, ssId?: s
   return false;
 }
 
-export function NoteCard({ note, mode, active, terms, query, notebookName, tagNames, onClick, onMiddleClick, selecting, selected, dragIds, touchDrag }: {
-  note: Note; mode: Mode; active?: boolean; terms: string[]; query: string; notebookName?: string; tagNames: string[];
+export function NoteCard({ note, mode, active, terms, query, notebookName, tags, onClick, onMiddleClick, selecting, selected, dragIds, touchDrag }: {
+  note: Note; mode: Mode; active?: boolean; terms: string[]; query: string; notebookName?: string; tags: Tag[];
   onClick: (e: React.MouseEvent) => void; onMiddleClick?: () => void; selecting?: boolean; selected?: boolean; dragIds?: string[]; touchDrag?: boolean;
 }) {
   // Telemóvel: toque prolongado levanta a nota e mostra os destinos
@@ -283,13 +284,13 @@ export function NoteCard({ note, mode, active, terms, query, notebookName, tagNa
         </div>
         {mode !== 'list' && <div className="note-card-snippet"><Highlight text={snippet} terms={terms} /></div>}
         <div className="note-card-meta">
-          <span>{relDate(note.updatedAt)}</span>
+          <span>{relDate(note.trashed ? note.updatedAt : editedOf(note))}</span>
           {notebookName && <span className="truncate"><Icon name="book" size={11} /> {notebookName}</span>}
           {note.reminderAt && !note.reminderDone ? <Icon name="bell" size={12} /> : null}
           {hasFiles && <Icon name="clip" size={12} />}
           {note.hasTodo ? <Icon name="checkCircle" size={12} /> : null}
           {note.locked ? <Icon name="lock" size={12} /> : null}
-          {mode !== 'list' && tagNames.slice(0, 3).map((t) => <span key={t} className="mini-tag">{t}</span>)}
+          {mode !== 'list' && tags.slice(0, 3).map((t) => <span key={t.id} className={tagClass(t, 'mini-tag')} style={tagStyle(t)}>{t.name}</span>)}
         </div>
       </div>
       {thumb && mode !== 'list' && <img className="note-thumb" src={thumb} alt="" loading="lazy" style={thumbRot && (mode !== 'cards' || thumbRot === 180) ? { transform: `rotate(${thumbRot}deg)` } : undefined} />}

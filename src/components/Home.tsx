@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../lib/db';
+import { db, editedOf } from '../lib/db';
 import { alive, createNote, createTask, put, taskBucket, setSetting } from '../lib/store';
 import { useActiveNotes, useNotebooks, useTags, useSettings } from '../hooks';
 import { navigate, href, openNote } from '../lib/router';
@@ -8,6 +8,7 @@ import { relDate, debounce, dateTimeShort } from '../lib/util';
 import { flatText } from '../lib/search';
 import { Icon, Menu, askText } from '../ui';
 import { TaskRow, editTask } from './NoteEditor';
+import { tagClass, tagStyle } from './tagUi';
 import { pickTemplate, sanitizePreview } from './pickers';
 
 const WIDGETS: [string, string][] = [
@@ -79,7 +80,7 @@ function Widget({ title, icon, children, link, wide }: { title: string; icon: st
 }
 
 function RecentWidget({ notes }: { notes: any[] }) {
-  const recent = useMemo(() => [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8), [notes]);
+  const recent = useMemo(() => [...notes].sort((a, b) => editedOf(b) - editedOf(a)).slice(0, 8), [notes]);
   return (
     <Widget title="Notas recentes" icon="notes" link="#/notes" wide>
       {!recent.length ? <p className="muted">Ainda não tem notas. Crie a primeira!</p> : (
@@ -90,7 +91,7 @@ function RecentWidget({ notes }: { notes: any[] }) {
               <button key={n.id} className="recent-card" onClick={() => openNote(n.id)}>
                 <strong className="truncate">{n.title || 'Sem título'}</strong>
                 {thumb ? <img src={thumb} alt="" loading="lazy" /> : <p>{n.locked ? '🔒' : flatText(n.text).slice(0, 140)}</p>}
-                <small className="muted">{relDate(n.updatedAt)}</small>
+                <small className="muted">{relDate(editedOf(n))}</small>
               </button>
             );
           })}
@@ -215,7 +216,7 @@ function TagsWidget({ notes }: { notes: any[] }) {
     <Widget title="Etiquetas" icon="tag" link="#/tags">
       <div className="tag-cloud">
         {!tags.length && <p className="muted">Sem etiquetas.</p>}
-        {tags.map((t) => <a key={t.id} href={href('notes', undefined, { tag: t.id })} className="chip">{t.name} <small>{counts.get(t.id) || 0}</small></a>)}
+        {tags.map((t) => <a key={t.id} href={href('notes', undefined, { tag: t.id })} className={tagClass(t)} style={tagStyle(t)}>{t.name} <small>{counts.get(t.id) || 0}</small></a>)}
       </div>
     </Widget>
   );

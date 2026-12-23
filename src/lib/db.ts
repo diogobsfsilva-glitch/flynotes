@@ -16,6 +16,8 @@ export interface Note extends Base {
   notebookId: string;
   tagIds: string[];
   createdAt: number;
+  /** Última alteração ao título ou ao conteúdo. `updatedAt` serve a sincronização e muda também ao etiquetar ou mover. */
+  editedAt?: number;
   trashed: 0 | 1;
   trashedAt?: number;
   pinned?: 0 | 1;
@@ -38,6 +40,7 @@ export interface Notebook extends Base {
 export interface Tag extends Base {
   name: string;
   parentId?: string | null;
+  color?: string | null; // ver TAG_COLORS em lib/tags.ts
 }
 
 export interface Task extends Base {
@@ -147,6 +150,9 @@ class FlyDB extends Dexie {
 }
 
 export const db = new FlyDB();
+
+/** Data «Atualizada» mostrada ao utilizador. */
+export const editedOf = (n: { editedAt?: number; updatedAt: number }) => n.editedAt || n.updatedAt;
 
 // Correspondência entre tabelas locais e tipos no servidor
 export const TABLE_TYPES = {

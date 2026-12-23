@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Note, type Task } from '../lib/db';
+import { db, editedOf, type Note, type Task } from '../lib/db';
+import { addTagsToNotes, byUsage, tagColor } from '../lib/tags';
 import { buildExtensions } from '../editor/extensions';
+import type { TagSuggestItem } from '../editor/tagSuggest';
 import { Toolbar } from '../editor/Toolbar';
 import { BlockHandle } from '../editor/BlockHandle';
-import { put, patch, saveNoteContent, trashNote, duplicateNote, toggleShortcut, alive, createTask, toggleTask, restoreNote, deleteNoteForever, removeDoc, saveConflictCopy } from '../lib/store';
+import { put, patch, saveNoteContent, trashNote, duplicateNote, toggleShortcut, alive, createTask, toggleTask, restoreNote, deleteNoteForever, removeDoc, saveConflictCopy, getOrCreateTag } from '../lib/store';
 import { addFile, fileUrl, enhanceScan, downscaleImage } from '../lib/files';
-import { escapeHtml, debounce, relDate, uid, wordCount, download, safeFilename, dateTimeShort, htmlToText } from '../lib/util';
+import { escapeHtml, debounce, relDate, uid, wordCount, download, safeFilename, dateTimeShort, htmlToText, norm } from '../lib/util';
 import { encryptText, decryptText, unlocked } from '../lib/crypto';
 import { exportEnex, htmlToMarkdown, noteToHtmlDocument } from '../lib/enex';
 import { closeNote, navigate, openNote, useRoute } from '../lib/router';
@@ -113,7 +115,22 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
   );
 
   const editor = useEditor({
-    extensions: buildExtensions(),
+    extensions: buildExtensions(undefined, {
+      items: async (query) => {
+        const cur = await db.notes.get(note.id);
+        const all = alive(await db.tags.toArray());
+        const q = norm(query);
+        const free = all.filter((t) => !cur?.tagIds.includes(t.id) && norm(t.name).includes(q));
+        // Mais usadas primeiro; as que começam pelo texto escrito vêm antes das que só o contêm
+        const notes = alive(await db.notes.toArray()).filter((n) => !n.trashed);
+        const list = byUsage(free, notes).sort((a, b) => Number(norm(b.name).startsWith(q)) - Number(norm(a.name).startsWith(q)));
+        const out: TagSuggestItem[] = list.slice(0, 7).map((t) => ({ name: t.name, css: tagColor(t.color)?.css }));
+        // «#1» ou «#2026» costuma ser um número, não uma etiqueta nova
+        if (query && !/^\d+$/.test(query) && !all.some((t) => norm(t.name) === q)) out.push({ name: query, create: true });
+        return out;
+      },
+      onPick: async (name) => { const t = await getOrCreateTag(name); await addTagsToNotes([note.id], [t.id]); toast(`Etiqueta “${t.name}” adicionada à nota`); },
+    }),
     content: initialContent ?? '',
     editable: !readOnly,
     immediatelyRender: true,
@@ -454,7 +471,7 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
           {editor && <TocButton editor={editor} noteId={note.id} scrollEl={scrollRef.current} />}
           <Backlinks noteId={note.id} />
           <div className="editor-foot muted">
-            {wordCount(note.text)} palavras · Criada {relDate(note.createdAt)} · Atualizada {relDate(note.updatedAt)}
+            {wordCount(note.text)} palavras · Criada {relDate(note.createdAt)} · Atualizada {relDate(editedOf(note))}
             {note.sourceUrl && <> · <a href={note.sourceUrl} target="_blank" rel="noopener noreferrer">Origem</a></>}
           </div>
         </div>

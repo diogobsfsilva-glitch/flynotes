@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Note, type Notebook, type Version } from '../lib/db';
+import { db, editedOf, type Note, type Notebook, type Version } from '../lib/db';
 import { alive, createNotebook, getOrCreateTag, put, saveNoteContent } from '../lib/store';
 import { norm, relDate, dateTimeShort, toLocalInput, fromLocalInput } from '../lib/util';
-import { Modal, Icon, showModal, askText, toast } from '../ui';
+import { Modal, Icon, Menu, showModal, askText, toast } from '../ui';
+import { addTagsToNotes, byUsage, removeTagFromNote } from '../lib/tags';
+import { navigate } from '../lib/router';
+import { TagDot, tagClass, tagMenuItems, tagStyle } from './tagUi';
 import { useNotebooks, useTags, useActiveNotes } from '../hooks';
 import { TemplateGallery, type TemplateChoice } from './TemplateGallery';
 import { dictationSupported, startDictation, type Dictation } from '../lib/dictation';
@@ -54,44 +57,52 @@ export function groupByStack(notebooks: Notebook[]): [string, Notebook[]][] {
 // ---------- Barra de etiquetas ----------
 export function TagBar({ note }: { note: Note }) {
   const tags = useTags();
+  const notes = useActiveNotes();
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
   const ref = useRef<HTMLInputElement>(null);
   const byId = new Map(tags.map((t) => [t.id, t]));
-  const suggestions = tags.filter((t) => !note.tagIds.includes(t.id) && norm(t.name).includes(norm(q))).slice(0, 6);
+  // As mais usadas primeiro, mesmo antes de escrever
+  const suggestions = useMemo(() => (adding ? byUsage(tags.filter((t) => !note.tagIds.includes(t.id) && norm(t.name).includes(norm(q))), notes).slice(0, 8) : []), [adding, tags, notes, note.tagIds, q]);
 
   useEffect(() => { if (adding) ref.current?.focus(); }, [adding]);
 
   const addTag = async (name: string) => {
     if (!name.trim()) return;
     const t = await getOrCreateTag(name);
-    const cur = await db.notes.get(note.id);
-    if (cur && !cur.tagIds.includes(t.id)) await put('notes', { ...cur, tagIds: [...cur.tagIds, t.id] });
+    await addTagsToNotes([note.id], [t.id]);
     setQ('');
-  };
-  const removeTag = async (id: string) => {
-    const cur = await db.notes.get(note.id);
-    if (cur) await put('notes', { ...cur, tagIds: cur.tagIds.filter((x) => x !== id) });
   };
 
   return (
     <div className="tagbar">
       <Icon name="tag" size={15} className="muted" />
-      {note.tagIds.map((id) => byId.get(id) && (
-        <span key={id} className="chip">{byId.get(id)!.name}<button onClick={() => removeTag(id)} aria-label="Remover etiqueta">×</button></span>
-      ))}
+      {note.tagIds.map((id) => {
+        const t = byId.get(id);
+        return t && (
+          <span key={id} className={tagClass(t)} style={tagStyle(t)}>
+            <Menu align="left" trigger={<button className="chip-name" title="Ações da etiqueta">{t.name}</button>} items={[
+              { label: 'Ver notas com esta etiqueta', icon: 'notes', onClick: () => navigate('notes', undefined, { tag: id }) },
+              ...tagMenuItems(t, tags),
+              { divider: true },
+              { label: 'Remover desta nota', icon: 'close', onClick: () => removeTagFromNote(note.id, id) },
+            ]} />
+            <button onClick={() => removeTagFromNote(note.id, id)} aria-label={`Remover a etiqueta ${t.name}`}>×</button>
+          </span>
+        );
+      })}
       {adding ? (
         <span className="tag-input-wrap">
           <input ref={ref} className="tag-input" value={q} placeholder="Etiqueta…" onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTag(q); }
               if (e.key === 'Escape') { setAdding(false); setQ(''); }
-              if (e.key === 'Backspace' && !q && note.tagIds.length) removeTag(note.tagIds[note.tagIds.length - 1]);
+              if (e.key === 'Backspace' && !q && note.tagIds.length) removeTagFromNote(note.id, note.tagIds[note.tagIds.length - 1]);
             }}
             onBlur={() => setTimeout(() => { if (q) addTag(q); setAdding(false); }, 150)} />
-          {q && suggestions.length > 0 && (
+          {suggestions.length > 0 && (
             <div className="tag-suggest">
-              {suggestions.map((t) => <button key={t.id} onMouseDown={(e) => { e.preventDefault(); addTag(t.name); }}>{t.name}</button>)}
+              {suggestions.map((t) => <button key={t.id} onMouseDown={(e) => { e.preventDefault(); addTag(t.name); }}><TagDot tag={t} /> {t.name}</button>)}
             </div>
           )}
         </span>
@@ -150,7 +161,7 @@ function NotePicker({ title, excludeId, done }: { title: string; excludeId?: str
   const notes = useActiveNotes();
   const [q, setQ] = useState('');
   const list = notes.filter((n) => n.id !== excludeId && norm(n.title || 'sem título').includes(norm(q)))
-    .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 50);
+    .sort((a, b) => editedOf(b) - editedOf(a)).slice(0, 50);
   return (
     <Modal title={title} onClose={() => done(null)}>
       <input className="input" autoFocus placeholder="Procurar nota pelo título…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -158,7 +169,7 @@ function NotePicker({ title, excludeId, done }: { title: string; excludeId?: str
         {list.map((n) => (
           <button key={n.id} className="pick-item" onClick={() => done(n)}>
             <Icon name="note" size={16} /> <span className="truncate">{n.title || 'Sem título'}</span>
-            <small className="ml-auto muted">{relDate(n.updatedAt)}</small>
+            <small className="ml-auto muted">{relDate(editedOf(n))}</small>
           </button>
         ))}
         {!list.length && <p className="muted pad">Nenhuma nota encontrada.</p>}
@@ -339,7 +350,7 @@ export function NoteInfoDialog({ note, done }: { note: Note; done: () => void })
     <Modal title="Informação da nota" onClose={done}>
       <dl className="info-list">
         <dt>Criada</dt><dd>{new Date(note.createdAt).toLocaleString('pt-PT')}</dd>
-        <dt>Atualizada</dt><dd>{new Date(note.updatedAt).toLocaleString('pt-PT')}</dd>
+        <dt>Atualizada</dt><dd>{new Date(editedOf(note)).toLocaleString('pt-PT')}</dd>
         <dt>Palavras</dt><dd>{words}</dd>
         <dt>Caracteres</dt><dd>{note.text.length}</dd>
         <dt>Anexos</dt><dd>{files.length}</dd>

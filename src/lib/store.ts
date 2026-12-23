@@ -1,11 +1,17 @@
 // Operações de dados (locais, depois sincronizadas).
-import { db, type Note, type Notebook, type Tag, type Task, type SyncTable, type Base, type Version, getMeta } from './db';
+import { db, editedOf, type Note, type Notebook, type Tag, type Task, type SyncTable, type Base, type Version, getMeta } from './db';
 import { uid, htmlToText, todoState, startOfDay } from './util';
 import { scheduleSync, syncNow } from './sync';
 
 export async function put<T extends Base>(table: SyncTable, obj: T): Promise<T> {
   // Nunca anterior à versão em que se baseia: protege contra relógios atrasados noutros dispositivos.
   const row = { ...obj, updatedAt: Math.max(Date.now(), (obj.updatedAt || 0) + 1), dirty: 1 as const };
+  if (table === 'notes') {
+    // Etiquetar, mover ou fixar não conta como edição: a data «Atualizada» só muda com o título ou o conteúdo
+    const n = row as unknown as Note;
+    const cur = await db.notes.get(n.id);
+    if (cur && !cur.deleted) n.editedAt = cur.title === n.title && cur.content === n.content && cur.locked?.data === n.locked?.data ? editedOf(cur) : n.updatedAt;
+  }
   await (db[table] as any).put(row);
   scheduleSync();
   return row;
@@ -197,14 +203,14 @@ export async function emptyTrash() {
 /** Guarda uma versão de uma nota como «cópia em conflito» (ex.: alterada noutro dispositivo enquanto era editada aqui). */
 export async function saveConflictCopy(n: Note) {
   const stamp = new Date(n.updatedAt).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
-  const { id: _id, updatedAt: _u, dirty: _d, syncedAt: _s, ...rest } = n as any;
+  const { id: _id, updatedAt: _u, editedAt: _e, dirty: _d, syncedAt: _s, ...rest } = n as any;
   return createNote({ ...rest, title: `${n.title || 'Sem título'} (cópia em conflito ${stamp})`, pinned: 0, trashed: 0 });
 }
 
 export async function duplicateNote(id: string) {
   const n = await db.notes.get(id);
   if (!n) return;
-  const { id: _id, updatedAt: _u, dirty: _d, ...rest } = n;
+  const { id: _id, updatedAt: _u, editedAt: _e, dirty: _d, ...rest } = n;
   return createNote({ ...rest, title: n.title + ' (cópia)', createdAt: Date.now(), pinned: 0 });
 }
 

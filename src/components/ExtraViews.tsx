@@ -1,7 +1,7 @@
 // Páginas: Atalhos, Ficheiros (todos os anexos) e Modelos.
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type FileMeta } from '../lib/db';
+import { db, editedOf, type FileMeta } from '../lib/db';
 import { alive, createNote, removeDoc, setSetting, toggleShortcut } from '../lib/store';
 import { useActiveNotes, useNotebooks, useTags, useSettings, useLocalPref } from '../hooks';
 import { fileUrl, fileIcon } from '../lib/files';
@@ -21,7 +21,7 @@ export function ShortcutsView() {
   const searches = useLiveQuery(async () => alive(await db.searches.toArray()), []) || [];
   const list = settings.shortcuts || [];
   const resolve = (s: { kind: string; id: string }) => {
-    if (s.kind === 'note') { const n = notes.find((x) => x.id === s.id); return n && { icon: 'note', label: n.title || 'Sem título', sub: 'Nota · ' + relDate(n.updatedAt), href: `#/note/${n.id}` }; }
+    if (s.kind === 'note') { const n = notes.find((x) => x.id === s.id); return n && { icon: 'note', label: n.title || 'Sem título', sub: 'Nota · ' + relDate(editedOf(n)), href: `#/note/${n.id}` }; }
     if (s.kind === 'notebook') { const n = notebooks.find((x) => x.id === s.id); return n && { icon: 'book', label: n.name, sub: 'Caderno' + (n.stack ? ' · ' + n.stack : ''), href: href('notes', undefined, { nb: n.id }) }; }
     if (s.kind === 'tag') { const t = tags.find((x) => x.id === s.id); return t && { icon: 'tag', label: t.name, sub: 'Etiqueta', href: href('notes', undefined, { tag: t.id }) }; }
     const q = searches.find((x) => x.id === s.id);

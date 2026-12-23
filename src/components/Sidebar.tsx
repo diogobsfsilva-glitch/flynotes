@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocalPref } from '../hooks';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../lib/db';
+import { db, type Tag } from '../lib/db';
+import { addTagsToNotes, tagColor, tagTree, type TagTree } from '../lib/tags';
+import { tagStyle } from './tagUi';
 import { alive, createNote, createTask } from '../lib/store';
 import { useNotebooks, useTags, useSettings, useActiveNotes, useSyncStatus } from '../hooks';
 import { navigate, href, type Route } from '../lib/router';
-import { Icon, Menu, LogoMark } from '../ui';
+import { Icon, Menu, LogoMark, toast } from '../ui';
 import { pickTemplate } from './pickers';
 import { NotebookTree } from './NotebookTree';
 import { hasNotes, hasNotebook, getDragNotes, trashNotes, trashEmptyNotebook, NOTEBOOK_TYPE } from '../lib/dnd';
@@ -32,7 +34,7 @@ export function Sidebar({ route, collapsed }: { route: Route; collapsed?: boolea
   const openTasks = useLiveQuery(async () => alive(await db.tasks.where('done').equals(0).toArray()).length, []) || 0;
 
   const active = (view: string, key?: string, val?: string) =>
-    route.view === view && (!key || route.params.get(key) === val) && (key || ![...route.params.keys()].some((k) => ['nb', 'tag', 'q', 'filter', 'stack'].includes(k)));
+    route.view === view && (!key || route.params.get(key) === val) && (key || ![...route.params.keys()].some((k) => ['nb', 'tag', 'tags', 'q', 'filter', 'stack'].includes(k)));
 
   const newNote = async () => {
     const n = await createNote({ notebookId: route.params.get('nb') || undefined });
@@ -47,7 +49,7 @@ export function Sidebar({ route, collapsed }: { route: Route; collapsed?: boolea
     return null;
   }).filter(Boolean) as { key: string; icon: string; label: string; href: string }[];
 
-  const rootTags = tags.filter((t) => !t.parentId || !tags.find((x) => x.id === t.parentId));
+  const tree = useMemo(() => tagTree(tags), [tags]);
 
   return (
     <aside className={'sidebar' + (collapsed ? ' collapsed' : '') + (sideTheme !== 'dark' ? ' ' + sideTheme : '')}>
@@ -112,9 +114,9 @@ export function Sidebar({ route, collapsed }: { route: Route; collapsed?: boolea
         <div className="side-section">
           <div className="side-head-row">
             <button className="side-head" onClick={() => setOpenTags(!openTags)}><Icon name={openTags ? 'chevronDown' : 'chevronRight'} size={14} /> Etiquetas</button>
-            <a href="#/tags" className="icon-btn small" title="Gerir etiquetas"><Icon name="settings" size={13} /></a>
+            <a href="#/tags" className="icon-btn small" title="Abrir a vista de etiquetas" aria-label="Abrir a vista de etiquetas"><Icon name="settings" size={13} /></a>
           </div>
-          {openTags && rootTags.map((t) => <TagLink key={t.id} tag={t} all={tags} route={route} depth={0} />)}
+          {openTags && tree.roots.map((t) => <TagLink key={t.id} tag={t} tree={tree} route={route} depth={0} />)}
           {openTags && !tags.length && <p className="muted side-empty">Sem etiquetas</p>}
         </div>
 
@@ -142,15 +144,24 @@ export function Sidebar({ route, collapsed }: { route: Route; collapsed?: boolea
   );
 }
 
-function TagLink({ tag, all, route, depth }: { tag: any; all: any[]; route: Route; depth: number }) {
-  const kids = all.filter((t) => t.parentId === tag.id);
+function TagLink({ tag, tree, route, depth }: { tag: Tag; tree: TagTree; route: Route; depth: number }) {
+  const [over, setOver] = useState(false);
   return (
     <>
-      <a href={href('notes', undefined, { tag: tag.id })} style={{ paddingLeft: 28 + depth * 14 }}
-        className={'side-link sub' + (route.view === 'notes' && route.params.get('tag') === tag.id ? ' active' : '')}>
-        <Icon name="tag" size={14} /> <span className="truncate">{tag.name}</span>
+      <a href={href('notes', undefined, { tag: tag.id })} style={{ paddingLeft: 28 + depth * 14, ...tagStyle(tag) }} title="Arraste notas para aqui para as etiquetar"
+        className={'side-link sub' + (route.view === 'notes' && route.params.get('tag') === tag.id ? ' active' : '') + (over ? ' drop-target' : '')}
+        onDragOver={(e) => { if (hasNotes(e)) { e.preventDefault(); setOver(true); } }}
+        onDragLeave={() => setOver(false)}
+        onDrop={async (e) => {
+          if (!hasNotes(e)) return;
+          e.preventDefault();
+          setOver(false);
+          const n = await addTagsToNotes(getDragNotes(e), [tag.id]);
+          toast(n ? `${n === 1 ? '1 nota etiquetada' : `${n} notas etiquetadas`} com “${tag.name}”` : 'Já tinha esta etiqueta');
+        }}>
+        <Icon name="tag" size={14} className={tagColor(tag.color) ? 'tag-icon' : ''} fill={!!tagColor(tag.color)} /> <span className="truncate">{tag.name}</span>
       </a>
-      {depth < 5 && kids.map((k) => <TagLink key={k.id} tag={k} all={all} route={route} depth={depth + 1} />)}
+      {depth < 5 && tree.kids(tag.id).map((k) => <TagLink key={k.id} tag={k} tree={tree} route={route} depth={depth + 1} />)}
     </>
   );
 }

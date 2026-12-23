@@ -19,7 +19,7 @@ A FlyNotes é uma aplicação de notas pessoal, de código aberto e **totalmente
 
 - **Notas com editor completo** — títulos, listas, caixas de verificação, tabelas, realce, cores, código, ligações entre notas, datas, modelos prontos a usar.
 - **Anexos dentro da nota** — imagens, PDF, vídeo, gravações de voz e ficheiros, com tamanho ajustável. O texto de PDF e de imagens digitalizadas fica pesquisável.
-- **Organização** — cadernos agrupados em stacks, etiquetas, atalhos, notas fixadas, arrastar e largar (também no telemóvel).
+- **Organização** — cadernos agrupados em stacks, etiquetas com cores e hierarquia (tabela, grupos, filtros e edição em lote), atalhos, notas fixadas, arrastar e largar (também no telemóvel).
 - **Pesquisa** — instantânea, sem acentos, com operadores como `tag:`, `notebook:`, `intitle:`, `todo:`, `created:`.
 - **Tarefas, lembretes e calendário** — com prazos, prioridades, repetição, notificações no telemóvel e ligação a calendários Google/Outlook/iCloud (leitura).
 - **Funciona offline** — escreve sem rede e sincroniza quando a ligação voltar; edições em conflito ficam guardadas numa cópia.
@@ -147,7 +147,7 @@ A FlyNotes é um projeto independente. **Não tem qualquer ligação à Evernote
 
 - **Rich notes** — headings, lists, checklists, tables, highlights, colours, code blocks, links between notes, dates and 70+ ready-made templates.
 - **Attachments inside the note** — images, PDFs, video, voice recordings and files, all resizable. Text inside PDFs and scanned images becomes searchable.
-- **Organisation** — notebooks grouped into stacks, tags, shortcuts, pinned notes, drag and drop (on phones too).
+- **Organisation** — notebooks grouped into stacks, coloured and nested tags (table, groups, filters and bulk editing), shortcuts, pinned notes, drag and drop (on phones too).
 - **Search** — instant, accent-insensitive, with Evernote-style operators such as `tag:`, `notebook:`, `intitle:`, `todo:` and `created:`.
 - **Tasks, reminders and calendar** — due dates, priorities, recurrence, push notifications, and read-only Google / Outlook / iCloud calendar feeds.
 - **Offline first** — write without a connection and sync later; conflicting edits are kept as a separate copy, never lost.

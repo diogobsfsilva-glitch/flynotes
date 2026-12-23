@@ -1,5 +1,5 @@
 // Pesquisa de texto integral com sintaxe ao estilo Evernote (operadores em inglês ou português).
-import type { Note, Notebook, Tag, FileMeta } from './db';
+import { editedOf, type Note, type Notebook, type Tag, type FileMeta } from './db';
 import { norm, startOfDay } from './util';
 
 export interface ParsedQuery {
@@ -105,7 +105,7 @@ export function searchNotes(notes: Note[], query: string, ctx: SearchContext): S
     const s = matchNote(note, p, ctx);
     if (s !== null) hits.push({ note, score: s });
   }
-  return hits.sort((a, b) => b.score - a.score || b.note.updatedAt - a.note.updatedAt);
+  return hits.sort((a, b) => b.score - a.score || editedOf(b.note) - editedOf(a.note));
 }
 
 function matchNote(note: Note, p: ParsedQuery, ctx: SearchContext): number | null {
@@ -139,7 +139,7 @@ function matchNote(note: Note, p: ParsedQuery, ctx: SearchContext): number | nul
   }
   // created:X = desde X; -created:X = antes de X
   for (const c of p.created) if ((note.createdAt >= c.at) === c.neg) return null;
-  for (const c of p.updated) if ((note.updatedAt >= c.at) === c.neg) return null;
+  for (const c of p.updated) if ((editedOf(note) >= c.at) === c.neg) return null;
   for (const r of p.resources) {
     const ok = files.some((f) => wildcardMatch(f.mime.toLowerCase(), r.mime) || f.mime.toLowerCase().startsWith(r.mime.replace('*', '')));
     if (ok === r.neg) return null;

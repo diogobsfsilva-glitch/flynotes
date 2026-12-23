@@ -1,9 +1,10 @@
 // Paleta de comandos (Ctrl+P): saltar para qualquer nota, caderno, etiqueta, vista ou ação.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../lib/db';
+import { db, editedOf } from '../lib/db';
 import { alive, createNote, createTask } from '../lib/store';
 import { useActiveNotes, useNotebooks, useTags, setLocalPref } from '../hooks';
+import { TagDot } from './tagUi';
 import { navigate, href, openNote } from '../lib/router';
 import { norm, relDate } from '../lib/util';
 import { syncNow } from '../lib/sync';
@@ -11,7 +12,7 @@ import { Icon, toast } from '../ui';
 import { editTask } from './NoteEditor';
 import { pickTemplate } from './pickers';
 
-type Cmd = { id: string; group: string; label: string; hint?: string; icon: string; run: () => void; score?: number };
+type Cmd = { id: string; group: string; label: string; hint?: string; icon: string; tag?: { color?: string | null }; run: () => void; score?: number };
 
 export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
@@ -44,9 +45,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       ...actions, ...views,
       ...stacks.map((s) => ({ id: 's-' + s, group: 'Stacks', label: s, icon: 'stack', run: go(() => { location.hash = href('notes', undefined, { stack: s }); }) })),
       ...notebooks.map((n) => ({ id: 'nb-' + n.id, group: 'Cadernos', label: n.name, hint: n.stack, icon: 'book', run: go(() => { location.hash = href('notes', undefined, { nb: n.id }); }) })),
-      ...tags.map((t) => ({ id: 't-' + t.id, group: 'Etiquetas', label: t.name, icon: 'tag', run: go(() => { location.hash = href('notes', undefined, { tag: t.id }); }) })),
+      ...tags.map((t) => ({ id: 't-' + t.id, group: 'Etiquetas', label: t.name, icon: 'tag', tag: t, run: go(() => { location.hash = href('notes', undefined, { tag: t.id }); }) })),
       ...searches.map((s) => ({ id: 'ss-' + s.id, group: 'Pesquisas guardadas', label: s.name, hint: s.query, icon: 'search', run: go(() => { location.hash = href('notes', undefined, { q: s.query, ss: s.id }); }) })),
-      ...[...notes].sort((a, b) => b.updatedAt - a.updatedAt).map((n) => ({ id: 'n-' + n.id, group: 'Notas', label: n.title || 'Sem título', hint: relDate(n.updatedAt), icon: n.locked ? 'lock' : 'note', run: go(() => openNote(n.id)) })),
+      ...[...notes].sort((a, b) => editedOf(b) - editedOf(a)).map((n) => ({ id: 'n-' + n.id, group: 'Notas', label: n.title || 'Sem título', hint: relDate(editedOf(n)), icon: n.locked ? 'lock' : 'note', run: go(() => openNote(n.id)) })),
     ];
   }, [notes, notebooks, tags, searches, onClose]);
 
@@ -93,7 +94,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
               <div key={c.id}>
                 {head}
                 <button className={'cp-item' + (i === sel ? ' on' : '')} onMouseEnter={() => setSel(i)} onClick={c.run}>
-                  <Icon name={c.icon} size={16} /> <span className="truncate">{c.label}</span>
+                  {c.tag ? <TagDot tag={c.tag} size={14} /> : <Icon name={c.icon} size={16} />} <span className="truncate">{c.label}</span>
                   {c.hint && <small className="muted ml-auto truncate">{c.hint}</small>}
                 </button>
               </div>

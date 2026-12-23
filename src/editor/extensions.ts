@@ -15,6 +15,7 @@ import { fileUrl, fileIcon } from '../lib/files';
 import { createAudioPlayer } from './audioPlayer';
 import { StyledTable, TableFilter, ResizableTableView } from './tables';
 import { DateMention } from './dateMention';
+import { TagSuggest, type TagSuggestOptions } from './tagSuggest';
 import { FindInNote } from './find';
 import { CaptionedImage } from './figure';
 import { formatBytes } from '../lib/util';
@@ -393,7 +394,7 @@ const cellBg = {
   },
 };
 
-export function buildExtensions(placeholder = 'Comece a escrever…') {
+export function buildExtensions(placeholder = 'Comece a escrever…', tagSuggest?: TagSuggestOptions) {
   return [
     StarterKit.configure({
       codeBlock: false, // substituído por ResizableCodeBlock
@@ -405,6 +406,7 @@ export function buildExtensions(placeholder = 'Comece a escrever…') {
     StyledTable.configure({ resizable: true, View: ResizableTableView as any }),
     TableFilter,
     DateMention,
+    ...(tagSuggest ? [TagSuggest.configure(tagSuggest)] : []),
     FindInNote,
     TableRow,
     TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...cellBg }; } }),

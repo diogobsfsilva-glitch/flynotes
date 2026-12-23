@@ -1,8 +1,8 @@
-// Gestão de cadernos (e pilhas) e de etiquetas (hierárquicas).
+// Gestão de cadernos (e pilhas).
 import { Fragment, useRef, useState } from 'react';
-import { useActiveNotes, useNotebooks, useTags, useSettings } from '../hooks';
-import { createNotebook, deleteNotebook, patch, setSetting, deleteTag, getOrCreateTag, put, toggleShortcut } from '../lib/store';
-import type { Notebook, Tag, Note } from '../lib/db';
+import { useActiveNotes, useNotebooks, useSettings } from '../hooks';
+import { createNotebook, deleteNotebook, patch, setSetting, toggleShortcut } from '../lib/store';
+import { editedOf, type Notebook } from '../lib/db';
 import { href } from '../lib/router';
 import { Icon, Menu, askText, confirmDialog, toast, chooseDialog } from '../ui';
 import { groupByStack } from './pickers';
@@ -27,7 +27,7 @@ export function NotebooksView() {
   for (const nb of notebooks) stats.set(nb.id, { count: 0, updated: nb.updatedAt || nb.createdAt });
   for (const n of notes) {
     const s = stats.get(n.notebookId);
-    if (s) { s.count++; s.updated = Math.max(s.updated, n.updatedAt); }
+    if (s) { s.count++; s.updated = Math.max(s.updated, editedOf(n)); }
   }
   const filter = norm(q);
   const visible = notebooks.filter((nb) => !filter || norm(nb.name).includes(filter) || norm(nb.stack || '').includes(filter));
@@ -153,60 +153,5 @@ export function NotebooksView() {
         </tbody>
       </table>
     </div>
-  );
-}
-
-export function TagsView() {
-  const tags = useTags();
-  const notes = useActiveNotes();
-  const counts = new Map<string, number>();
-  for (const n of notes) for (const t of n.tagIds) counts.set(t, (counts.get(t) || 0) + 1);
-  const roots = tags.filter((t) => !t.parentId || !tags.find((x) => x.id === t.parentId));
-
-  return (
-    <div className="page">
-      <header className="page-head">
-        <h1>Etiquetas</h1>
-        <span className="flex-1" />
-        <button className="btn primary" onClick={async () => { const n = await askText('Nova etiqueta', { ok: 'Criar' }); if (n?.trim()) await getOrCreateTag(n); }}><Icon name="plus" size={16} /> Nova etiqueta</button>
-      </header>
-      <p className="muted">As etiquetas podem ser organizadas em hierarquia: uma etiqueta “mãe” mostra também as notas das etiquetas “filhas”.</p>
-      {!tags.length && <p className="muted">Ainda não há etiquetas. Adicione-as a partir de qualquer nota.</p>}
-      <div className="tag-tree">
-        {roots.map((t) => <TagNode key={t.id} tag={t} tags={tags} counts={counts} notes={notes} depth={0} />)}
-      </div>
-    </div>
-  );
-}
-
-function TagNode({ tag, tags, counts, notes, depth }: { tag: Tag; tags: Tag[]; counts: Map<string, number>; notes: Note[]; depth: number }) {
-  const kids = tags.filter((t) => t.parentId === tag.id);
-  const descendants = (id: string): string[] => [id, ...tags.filter((t) => t.parentId === id).flatMap((t) => descendants(t.id))];
-  return (
-    <>
-      <div className="tag-node" style={{ paddingLeft: depth * 22 }}>
-        <a href={href('notes', undefined, { tag: tag.id })} className="chip">{tag.name} <small>{counts.get(tag.id) || 0}</small></a>
-        <span className="flex-1" />
-        <Menu trigger={<button className="icon-btn small"><Icon name="more" size={16} /></button>} items={[
-          { label: 'Renomear', icon: 'edit', onClick: async () => { const n = await askText('Renomear etiqueta', { initial: tag.name }); if (n?.trim()) await patch<Tag>('tags', tag.id, { name: n.trim() }); } },
-          { label: 'Mover para dentro de…', icon: 'move', onClick: async () => {
-            const banned = new Set(descendants(tag.id));
-            const v = await chooseDialog('Etiqueta mãe', [{ value: '__root', label: '(Nível superior)', icon: '⬆️' }, ...tags.filter((t) => !banned.has(t.id)).map((t) => ({ value: t.id, label: t.name, icon: '🏷️' }))]);
-            if (v) await patch<Tag>('tags', tag.id, { parentId: v === '__root' ? null : v });
-          } },
-          { label: 'Juntar com outra etiqueta…', icon: 'copy', onClick: async () => {
-            const v = await chooseDialog(`Juntar “${tag.name}” com`, tags.filter((t) => t.id !== tag.id).map((t) => ({ value: t.id, label: t.name, icon: '🏷️' })));
-            if (!v) return;
-            for (const n of notes.filter((n) => n.tagIds.includes(tag.id))) await put('notes', { ...n, tagIds: [...new Set(n.tagIds.map((x) => (x === tag.id ? v : x)))] });
-            await deleteTag(tag.id);
-            toast('Etiquetas juntas');
-          } },
-          { label: 'Adicionar aos atalhos', icon: 'star', onClick: async () => toast((await toggleShortcut('tag', tag.id)) ? 'Adicionada aos atalhos' : 'Removida dos atalhos') },
-          { divider: true },
-          { label: 'Eliminar etiqueta', icon: 'trash', danger: true, onClick: async () => { if (await confirmDialog(`Eliminar a etiqueta “${tag.name}”? As notas não são apagadas.`, { danger: true, ok: 'Eliminar' })) await deleteTag(tag.id); } },
-        ]} />
-      </div>
-      {depth < 6 && kids.map((k) => <TagNode key={k.id} tag={k} tags={tags} counts={counts} notes={notes} depth={depth + 1} />)}
-    </>
   );
 }

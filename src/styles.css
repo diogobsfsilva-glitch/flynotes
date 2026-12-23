@@ -389,8 +389,6 @@ mark { background: #fde68a; color: inherit; border-radius: 2px; padding: 0 1px; 
 .table .indent { padding-left: 30px; }
 .table .stack-row td { background: var(--bg-2); font-weight: 600; }
 .table.compact td { padding: 6px 8px; font-size: 13.5px; }
-.tag-tree { margin-top: 14px; }
-.tag-node { display: flex; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .settings-card { border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-top: 14px; }
 .settings-card h3 { display: flex; gap: 8px; align-items: center; font-size: 15px; margin-bottom: 8px; }
 .settings-card p { margin: 6px 0 12px; font-size: 14px; line-height: 1.5; }
@@ -1015,3 +1013,65 @@ html.td-active, html.td-active body { overflow: hidden; overscroll-behavior: non
 
 /* Imagens rodadas fora do editor (impressão, exportação HTML) */
 .prose img[data-rotate="180"] { transform: rotate(180deg); }
+
+/* ---------- Etiquetas ---------- */
+/* --tc = cor da etiqueta; misturada com o fundo e o texto do tema para se ler bem nos modos claro e escuro */
+.chip.tinted, .mini-tag.tinted { background: color-mix(in srgb, var(--tc) 24%, var(--bg)); color: color-mix(in srgb, var(--tc) 30%, var(--text)); }
+.chip.tinted button, .chip.tinted small { color: inherit; opacity: .8; }
+.chip .chip-name { font-size: inherit; color: inherit; opacity: 1 !important; padding: 0; line-height: inherit; }
+.chip .menu-wrap .menu button { font-size: 14px; color: var(--text); padding: 8px 10px; opacity: 1; line-height: 1.4; }
+.tag-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--tc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent); }
+.tag-dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--border); }
+.side-link .tag-icon { color: color-mix(in srgb, var(--tc) 72%, #fff); }
+.sidebar.light .side-link .tag-icon { color: var(--tc); }
+.tag-suggest button { display: flex; align-items: center; gap: 8px; }
+.color-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px; }
+.color-cell { aspect-ratio: 1; border: 0; border-radius: 50%; display: grid; place-items: center; color: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 15%, transparent); }
+.color-cell:hover, .color-cell:focus-visible, .color-cell.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.color-cell .icon { filter: drop-shadow(0 0 1px #000); }
+.tags-layout { flex: 1; display: flex; min-height: 0; min-width: 0; height: 100%; }
+.tags-page { min-width: 0; }
+.tags-tools, .tags-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.tags-tools select.input { width: auto; padding: 7px 10px; font-size: 13px; margin: 0; }
+.small-seg { margin: 0; }
+.tags-bulk { position: sticky; top: -28px; z-index: 5; background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; font-size: 13.5px; }
+.tags-table th button { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; }
+.tags-table .w-check { width: 34px; }
+.tag-check { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; vertical-align: middle; flex-shrink: 0; }
+.table.tags-table td a.chip { color: var(--text-2); }
+.table.tags-table td a.chip.tinted { color: color-mix(in srgb, var(--tc) 30%, var(--text)); }
+.tags-table tbody tr:hover { background: var(--bg-2); }
+.tags-table tbody tr.on { background: var(--accent-soft); }
+.tags-table tr.drop-target, .tag-group.drop-target, .tag-root-drop.drop-target { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+.tag-toggle, .icon-btn.small.tag-toggle { width: 22px; min-width: 22px; height: 22px; padding: 0; flex-shrink: 0; }
+.tag-color-btn { border: 0; background: none; padding: 5px; display: grid; border-radius: 6px; }
+.tag-color-btn:hover { background: var(--bg-3); }
+.tag-root-drop { border: 1px dashed var(--border); border-radius: 10px; padding: 12px; text-align: center; margin-top: 14px; }
+.tag-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 12px; align-items: start; }
+.tag-group { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.tag-group header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 30px; }
+.tag-group h3 { font-size: 15px; }
+.tag-group h3 a { color: var(--text); }
+.tag-group-list { display: flex; flex-direction: column; gap: 2px; }
+.tag-group-item { display: flex; align-items: center; gap: 8px; border-radius: 8px; padding: 3px 4px; min-width: 0; }
+.tag-group-item .menu-wrap { margin-left: auto; }
+.tag-group-item:hover { background: var(--bg-2); }
+.tag-group-item.on { background: var(--accent-soft); }
+.tag-preview { width: 320px; flex-shrink: 0; border-left: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px 14px 0; gap: 10px; min-height: 0; }
+.tag-preview header, .tag-preview-sub { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.tag-preview-tags { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.tag-preview-list { overflow-y: auto; flex: 1; padding-bottom: 20px; }
+.tag-preview-note { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-bottom: 1px solid var(--border); color: var(--text); font-size: 13.5px; }
+.tag-preview-note:hover { background: var(--bg-2); }
+.tag-preview-note span { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tags-empty { max-width: 560px; line-height: 1.6; }
+.pick-item input[type='checkbox'] { accent-color: var(--accent); }
+@media (max-width: 1180px) { .tag-preview { width: 260px; } }
+@media (max-width: 820px) {
+  .color-grid { grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .tags-tools .inline-search { flex-basis: 100%; }
+  .tags-tools select.input { flex: 1 1 40%; min-width: 0; }
+  .tags-tools .flex-1 { display: none; }
+  .tags-bulk { top: calc(-18px - var(--safe-t)); }
+  .tag-check { width: 22px; height: 22px; }
+}

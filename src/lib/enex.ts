@@ -1,5 +1,5 @@
 // Importação e exportação no formato ENEX (formato de exportação aberto do Evernote).
-import { db, type Note } from './db';
+import { db, editedOf, type Note } from './db';
 import { md5 } from './md5';
 import { addFile, fileUrl, guessMime } from './files';
 import { createNotebook, getOrCreateTag, alive, buildNote, bulkAddNotes } from './store';
@@ -296,7 +296,7 @@ export async function exportEnex(notes: Note[]): Promise<string> {
     }
     const enml = await htmlToEnml(html, resources);
     out += `<note><title>${escapeHtml(n.title || 'Sem título')}</title>`;
-    out += `<created>${enDate(n.createdAt)}</created><updated>${enDate(n.updatedAt)}</updated>`;
+    out += `<created>${enDate(n.createdAt)}</created><updated>${enDate(editedOf(n))}</updated>`;
     for (const t of n.tagIds) if (tags.get(t)) out += `<tag>${escapeHtml(tags.get(t)!)}</tag>`;
     out += '<note-attributes>';
     if (n.sourceUrl) out += `<source-url>${escapeHtml(n.sourceUrl)}</source-url>`;
