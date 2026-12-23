@@ -3,7 +3,7 @@
 import { fileUrl } from './files';
 
 /** `url` permite abrir imagens que não são anexos da FlyNotes (ex.: de páginas recortadas). */
-export interface ViewFile { id: string; name: string; mime: string; url?: string }
+export interface ViewFile { id: string; name: string; mime: string; url?: string; rotate?: number }
 const urlOf = (f: ViewFile) => f.url || fileUrl(f.id);
 
 /** Telemóvel/tablet ou app instalada: os ficheiros abrem no visualizador em vez de num novo separador. */
@@ -106,6 +106,12 @@ export function openFileViewer(f: ViewFile) {
   if (f.mime.startsWith('image/')) {
     const img = document.createElement('img');
     img.className = 'fv-img';
+    // Rotação escolhida na nota: nos quartos de volta a imagem cabe trocando largura e altura máximas
+    const q = (((Math.round((f.rotate || 0) / 90) * 90) % 360) + 360) % 360;
+    if (q) {
+      img.style.transform = `rotate(${q}deg)`;
+      if (q % 180) Object.assign(img.style, { maxWidth: '85vh', maxHeight: '100vw' });
+    }
     img.alt = f.name;
     img.onload = () => { body.querySelector('.fv-msg')?.remove(); };
     img.onerror = () => fail('Não foi possível abrir a imagem.');

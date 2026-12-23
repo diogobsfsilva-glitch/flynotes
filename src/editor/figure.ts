@@ -7,6 +7,12 @@ export const CaptionedImage = Image.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      // Rotação em graus (0, 90, 180, 270), no sentido dos ponteiros do relógio
+      rotate: {
+        default: 0,
+        parseHTML: (el) => normRot(Number(el.getAttribute('data-rotate')) || 0),
+        renderHTML: (attrs) => (normRot(attrs.rotate) ? { 'data-rotate': String(normRot(attrs.rotate)) } : {}),
+      },
       caption: {
         default: '',
         parseHTML: (el) => el.closest('figure')?.querySelector('figcaption')?.textContent || el.getAttribute('data-caption') || '',
@@ -36,8 +42,32 @@ export const CaptionedImage = Image.extend({
       const grip = document.createElement('span');
       grip.className = 'media-resize-corner';
       grip.title = 'Arraste para alterar o tamanho (duplo clique: tamanho original)';
-      const applyWidth = (w: number | null) => { img.style.width = w ? w + 'px' : ''; };
-      applyWidth(Number(node.attrs.width) || null);
+      // Largura pedida (atributo width) = largura da caixa visível, já rodada
+      let boxWidth: number | null = Number(node.attrs.width) || null;
+      const layout = () => {
+        const q = normRot(node.attrs.rotate);
+        wrap.dataset.rotate = String(q);
+        if (q === 0 || q === 180) {
+          Object.assign(img.style, { width: boxWidth ? boxWidth + 'px' : '', height: '', maxWidth: '', transform: q ? 'rotate(180deg)' : '', transformOrigin: '' });
+          Object.assign(wrap.style, { width: '', height: '' });
+          return;
+        }
+        // 90° ou 270°: a imagem fica deitada, por isso a caixa troca largura e altura
+        const nw = img.naturalWidth, nh = img.naturalHeight;
+        if (!nw || !nh) return; // ainda a carregar: volta a ser chamado no 'load'
+        const avail = fig.clientWidth || nh;
+        const bw = Math.min(boxWidth || nh, avail);
+        const bh = Math.round((bw * nw) / nh);
+        Object.assign(img.style, {
+          width: bh + 'px', height: bw + 'px', maxWidth: 'none', transformOrigin: 'top left',
+          transform: q === 90 ? 'rotate(90deg) translateY(-100%)' : 'rotate(-90deg) translateX(-100%)',
+        });
+        Object.assign(wrap.style, { width: bw + 'px', height: bh + 'px' });
+      };
+      const applyWidth = (w: number | null) => { boxWidth = w; layout(); };
+      img.addEventListener('load', layout);
+      new ResizeObserver(() => { if (normRot(node.attrs.rotate) % 180) layout(); }).observe(fig);
+      layout();
       const saveWidth = (w: number | null) => {
         const pos = typeof getPos === 'function' ? getPos() : null;
         if (pos == null) return;
@@ -50,7 +80,7 @@ export const CaptionedImage = Image.extend({
         e.stopPropagation();
         grip.setPointerCapture(e.pointerId);
         const startX = e.clientX;
-        const w0 = img.getBoundingClientRect().width;
+        const w0 = wrap.getBoundingClientRect().width;
         const maxW = fig.clientWidth || w0;
         let w: number | null = Number(node.attrs.width) || null;
         wrap.classList.add('resizing');
@@ -76,7 +106,8 @@ export const CaptionedImage = Image.extend({
         const src = String(node.attrs.src || '');
         const id = src.match(/\/api\/file\?id=([A-Za-z0-9_-]+)/)?.[1];
         const name = node.attrs.caption || node.attrs.alt || 'Imagem';
-        openFileViewer(id ? { id, name, mime: 'image/*' } : { id: '', name, mime: 'image/*', url: src });
+        const rotate = normRot(node.attrs.rotate);
+        openFileViewer(id ? { id, name, mime: 'image/*', rotate } : { id: '', name, mime: 'image/*', url: src, rotate });
       };
       img.addEventListener('click', () => { if (prefersInAppViewer()) openFull(); });
       img.addEventListener('dblclick', (e) => { e.preventDefault(); openFull(); });
@@ -107,10 +138,21 @@ export const CaptionedImage = Image.extend({
         cap.value = text;
         setCaption(text);
       };
+      const rot = document.createElement('button');
+      rot.type = 'button';
+      rot.className = 'img-autocap img-rotate';
+      rot.textContent = '↻ Rodar';
+      rot.title = 'Rodar 90° para a direita';
+      rot.onclick = () => {
+        const pos = typeof getPos === 'function' ? getPos() : null;
+        if (pos == null) return;
+        const cur = editor.state.doc.nodeAt(pos);
+        if (cur) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...cur.attrs, rotate: normRot(cur.attrs.rotate + 90) }));
+      };
       const bar = document.createElement('div');
       bar.className = 'img-capbar';
-      bar.append(cap, auto);
-      if (!editor.isEditable) { cap.readOnly = true; auto.remove(); grip.remove(); if (!cap.value) bar.style.display = 'none'; }
+      bar.append(cap, rot, auto);
+      if (!editor.isEditable) { cap.readOnly = true; auto.remove(); rot.remove(); grip.remove(); if (!cap.value) bar.style.display = 'none'; }
       fig.append(wrap, bar);
       img.addEventListener('error', () => explainBrokenImage(img, fig));
       img.addEventListener('load', () => fig.querySelector('.img-broken')?.remove());
@@ -122,7 +164,7 @@ export const CaptionedImage = Image.extend({
           if (n.type.name !== node.type.name) return false;
           node = n;
           if (img.getAttribute('src') !== n.attrs.src) img.src = n.attrs.src;
-          applyWidth(Number(n.attrs.width) || null);
+          applyWidth(Number(n.attrs.width) || null); // também volta a aplicar a rotação
           if (document.activeElement !== cap) cap.value = n.attrs.caption || '';
           return true;
         },
@@ -166,4 +208,10 @@ async function explainBrokenImage(img: HTMLImageElement, fig: HTMLElement) {
     why = 'Sem ligação ao servidor.';
   }
   box.textContent = 'Não foi possível mostrar esta imagem. ' + why;
+}
+
+/** Normaliza uma rotação para 0, 90, 180 ou 270. */
+export function normRot(v: unknown): 0 | 90 | 180 | 270 {
+  const n = Math.round((Number(v) || 0) / 90) * 90;
+  return ((((n % 360) + 360) % 360) as 0 | 90 | 180 | 270);
 }

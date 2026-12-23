@@ -256,6 +256,7 @@ export function NoteCard({ note, mode, active, terms, query, notebookName, tagNa
   const noteTitleRef = useRef('');
   noteTitleRef.current = note.title || 'Sem título';
   const thumb = useMemo(() => note.content.match(/<img[^>]+src="([^"]+)"/)?.[1], [note.content]);
+  const thumbRot = useMemo(() => Number(note.content.match(/<img[^>]*>/)?.[0].match(/data-rotate="(\d+)"/)?.[1]) || 0, [note.content]);
   const hasFiles = note.content.includes('data-type="file"');
   const snippet = note.locked ? '🔒 Conteúdo encriptado' : snippetFor(note.text, query, mode === 'cards' ? 220 : 140);
   return (
@@ -291,7 +292,7 @@ export function NoteCard({ note, mode, active, terms, query, notebookName, tagNa
           {mode !== 'list' && tagNames.slice(0, 3).map((t) => <span key={t} className="mini-tag">{t}</span>)}
         </div>
       </div>
-      {thumb && mode !== 'list' && <img className="note-thumb" src={thumb} alt="" loading="lazy" />}
+      {thumb && mode !== 'list' && <img className="note-thumb" src={thumb} alt="" loading="lazy" style={thumbRot && (mode !== 'cards' || thumbRot === 180) ? { transform: `rotate(${thumbRot}deg)` } : undefined} />}
     </div>
   );
 }
