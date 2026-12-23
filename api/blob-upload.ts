@@ -3,9 +3,10 @@
 //   GET                                   -> { mode: 'r2' | 'blob' | 'fs', enabled } (enabled = Vercel Blob direto)
 //   POST { action: 'presign', id, type }  -> { url } endereço assinado para PUT direto no Cloudflare R2
 //   POST { action: 'migrate', cursor? }   -> copia um lote de anexos do Vercel Blob para o R2
+//   POST { action: 'compare' }             -> compara os anexos do Vercel Blob com os do R2
 //   POST (corpo do @vercel/blob/client)   -> tokens para carregamento direto no Vercel Blob
 import { isAuthed, json, unauthorized } from './_lib/auth.js';
-import { blobEnabled, storageMode, presignUpload, migrateBatch, r2Health } from './_lib/storage.js';
+import { blobEnabled, storageMode, presignUpload, migrateBatch, compareStores, r2Health } from './_lib/storage.js';
 
 export async function GET(req: Request) {
   // ?health=1: estado do armazenamento, sem sessão (não revela dados nem chaves)
@@ -22,6 +23,17 @@ export async function POST(req: Request) {
     const id = String(body.id || '');
     if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) return json({ error: 'id inválido' }, { status: 400 });
     return json({ url: await presignUpload(id, String(body.type || 'application/octet-stream').slice(0, 200)) });
+  }
+  if (body?.action === 'compare') {
+    if (!isAuthed(req)) return unauthorized();
+    try {
+      const r = await compareStores();
+      console.log('[compare]', JSON.stringify(r));
+      return json(r);
+    } catch (e: any) {
+      console.error('[compare] falhou:', String(e?.message || e));
+      return json({ error: String(e?.message || e) }, { status: 502 });
+    }
   }
   if (body?.action === 'migrate') {
     if (!isAuthed(req)) return unauthorized();

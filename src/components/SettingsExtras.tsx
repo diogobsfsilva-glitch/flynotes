@@ -280,8 +280,16 @@ export function AttachmentsSection() {
             <p>📦 {rep.inBlob} anexos ainda estão no armazenamento antigo (Vercel Blob) e vão sendo copiados para o Cloudflare R2 à medida que são abertos.{' '}
               <button className="link-btn" disabled={!!busy} onClick={migrate}>Copiar todos agora</button></p>
           )}
+          {rep.stores?.hasOld && (rep.stores.missing + rep.stores.different === 0 ? (
+            <p>✅ Armazenamento antigo (Vercel): os {rep.stores.old} ficheiros estão todos no Cloudflare R2, com o mesmo tamanho.</p>
+          ) : (
+            <p>⚠️ Armazenamento antigo (Vercel): {rep.stores.copied} de {rep.stores.old} ficheiros estão no Cloudflare R2; faltam {rep.stores.missing}{rep.stores.different > 0 ? ` e ${rep.stores.different} têm tamanho diferente` : ''}. Não apague ainda o armazenamento da Vercel.{' '}
+              {rep.stores.missing > 0 && rep.inBlob === 0 && <button className="link-btn" disabled={!!busy} onClick={migrate}>Copiar todos agora</button>}</p>
+          ))}
+          {rep.stores?.mode === 'fs' && <p className="muted">Esta aplicação guarda os anexos neste computador. Para verificar os da nuvem, abra o endereço da sua FlyNotes no navegador.</p>}
+          {rep.unknown > 0 && <p>⚠️ Não foi possível verificar {rep.unknown} anexos. Tente de novo dentro de momentos.</p>}
           {rep.missing === 0 ? (
-            <p>✅ Os {rep.total} anexos das notas estão todos no servidor.</p>
+            rep.unknown === 0 && <p>✅ Os {rep.total} anexos das notas estão todos {rep.stores?.mode === 'fs' ? 'neste computador' : 'no servidor'}.</p>
           ) : (
             <>
               <p><strong>{rep.missing}</strong> de {rep.total} anexos não estão no servidor.</p>

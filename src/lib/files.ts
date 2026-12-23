@@ -124,10 +124,22 @@ export async function downscaleImage(file: File, max = 2400): Promise<Blob> {
 }
 
 // ---------- Diagnóstico de anexos ----------
+export interface StoreComparison { mode: 'r2' | 'blob' | 'fs'; old: number; copied: number; missing: number; different: number; hasOld: boolean }
+
+/** Compara o armazenamento antigo (Vercel Blob) com o Cloudflare R2. */
+async function compareStores(): Promise<StoreComparison> {
+  const r = await fetch('/api/blob-upload', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'compare' }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Não foi possível comparar os armazenamentos: ' + (j.error || r.status));
+  return j;
+}
+
 export interface AttachmentReport {
   total: number;
   missing: number;
   inBlob: number; // no Vercel Blob, ainda por copiar para o R2
+  unknown: number; // o servidor não conseguiu verificar
+  stores?: StoreComparison;
   recovered: number; // enviados de novo a partir deste dispositivo
   lost: { noteId: string; title: string; count: number }[]; // em falta e sem cópia neste dispositivo
   pendingHere: number;
@@ -143,7 +155,7 @@ export async function checkAttachments(onProgress?: (done: number, total: number
   for (const n of notes) for (const m of String(n.content || '').matchAll(re)) byFile.set(m[1], n.id);
   const ids = [...byFile.keys()];
   const missing: string[] = [];
-  let inBlob = 0;
+  let inBlob = 0, unknown = 0;
   for (let i = 0; i < ids.length; i += 100) {
     const batch = ids.slice(i, i + 100);
     const r = await fetch('/api/file?check=' + batch.join(','));
@@ -151,6 +163,7 @@ export async function checkAttachments(onProgress?: (done: number, total: number
     const j = await r.json();
     missing.push(...j.missing);
     inBlob += (j.inBlob || []).length;
+    unknown += (j.unknown || []).length;
     onProgress?.(Math.min(i + 100, ids.length), ids.length);
   }
   // Reenvia o que existir aqui: na fila de envio ou na cache local
@@ -177,6 +190,8 @@ export async function checkAttachments(onProgress?: (done: number, total: number
     total: ids.length,
     missing: missing.length,
     inBlob,
+    unknown,
+    stores: await compareStores(),
     recovered,
     lost: [...lostByNote].map(([noteId, count]) => ({ noteId, title: titles.get(noteId) || noteId, count })).sort((a, b) => a.title.localeCompare(b.title, 'pt')),
     pendingHere: pending.length,

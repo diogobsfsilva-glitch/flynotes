@@ -214,6 +214,22 @@ export async function migrateBatch(cursor?: string): Promise<{ copied: number; s
   return { copied, skipped, failed, cursor: page.hasMore ? page.cursor : undefined, error };
 }
 
+/** Compara, por nome e tamanho, os anexos do Vercel Blob com os do R2 (para saber se o Blob já pode ser apagado). */
+export async function compareStores(): Promise<{ mode: 'r2' | 'blob' | 'fs'; old: number; copied: number; missing: number; different: number; hasOld: boolean }> {
+  const mode = storageMode();
+  if (mode !== 'r2' || !useBlob()) return { mode, old: 0, copied: 0, missing: 0, different: 0, hasOld: false };
+  const [old, now] = await Promise.all([blobList('files/'), r2List('files/')]);
+  const sizes = new Map(now.map((o) => [o.pathname, o.size]));
+  let copied = 0, missing = 0, different = 0;
+  for (const o of old) {
+    const size = sizes.get(o.pathname);
+    if (size === undefined) missing++;
+    else if (size !== o.size) different++;
+    else copied++;
+  }
+  return { mode, old: old.length, copied, missing, different, hasOld: true };
+}
+
 // ---------- Objetos genéricos (cópias de segurança) ----------
 export async function putObject(pathname: string, body: Uint8Array, contentType: string) {
   safePath(pathname);
