@@ -26,7 +26,7 @@ export async function addFile(blob: Blob, name: string, noteId?: string | null):
     updatedAt: 0,
   });
   scheduleSync(300);
-  if (mime.startsWith('image/')) enqueue(() => runOcr(id));
+  if (mime.startsWith('image/')) { import('./thumbs').then((m) => m.thumbFor(id)).catch(() => {}); enqueue(() => runOcr(id)); }
   if (mime === 'application/pdf') enqueue(() => import('./pdfText').then((m) => m.indexPdf(id)));
   return meta;
 }

@@ -186,6 +186,7 @@ export const fileExists = async (id: string) => (await fileStatus(id)) !== 'no';
 
 export async function deleteFile(id: string) {
   safeId(id);
+  await deleteObject(thumbKey(id)).catch(() => {});
   const key = `files/${id}`;
   const mode = storageMode();
   if (mode === 'r2') {
@@ -201,6 +202,33 @@ export async function deleteFile(id: string) {
   await fs.rm(path.join(localDir(), id), { force: true });
   await fs.rm(path.join(localDir(), id + '.type'), { force: true });
 }
+
+// ---------- Miniaturas (criadas pelos dispositivos, para as listas) ----------
+const thumbKey = (id: string) => `thumbs/${safeId(id)}`;
+const MAX_THUMB = 400 * 1024;
+/** Tipo da imagem pelos primeiros bytes; '' se não for um dos formatos aceites. */
+function imageType(b: Uint8Array): string {
+  const s = String.fromCharCode(...b.subarray(0, 12));
+  if (s.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (s.startsWith('\x89PNG')) return 'image/png';
+  if (s.startsWith('GIF8')) return 'image/gif';
+  if (s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP') return 'image/webp';
+  return '';
+}
+export async function saveThumb(id: string, body: ArrayBuffer) {
+  const bytes = new Uint8Array(body);
+  const type = imageType(bytes);
+  if (!type || bytes.length > MAX_THUMB) throw new Error('miniatura inválida');
+  await putObject(thumbKey(id), bytes, type);
+}
+export async function readThumb(id: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  // No R2 lê-se diretamente: as miniaturas nunca estiveram no Vercel Blob
+  const key = thumbKey(id);
+  const bytes = storageMode() === 'r2' ? await r2Get(key).then(async (r) => (r ? new Uint8Array(await r.arrayBuffer()) : null)) : await getObject(key);
+  const type = bytes ? imageType(bytes) : '';
+  return bytes && type ? { bytes, type } : null;
+}
+export const listThumbs = async () => (await (storageMode() === 'r2' ? r2List('thumbs/') : listObjects('thumbs/'))).map((o) => o.pathname.slice('thumbs/'.length));
 
 /** Copia para o R2 um lote de ficheiros que ainda só estão no Vercel Blob. */
 export async function migrateBatch(cursor?: string): Promise<{ copied: number; skipped: number; failed: number; cursor?: string; error?: string }> {

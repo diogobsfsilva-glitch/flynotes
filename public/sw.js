@@ -28,7 +28,21 @@ self.addEventListener('fetch', (e) => {
         const hit = await cache.match(key);
         if (hit) return hit;
         const res = await fetch(req);
-        if (res.ok) cache.put(key, res.clone());
+        // «once»: descarregado só para criar a miniatura, não ocupa espaço no dispositivo
+        if (res.ok && !url.searchParams.has('once')) cache.put(key, res.clone());
+        return res;
+      }),
+    );
+    return;
+  }
+  // Miniaturas das listas: mesma regra, guardadas à parte do original
+  if (url.pathname === '/api/blob-upload' && url.searchParams.has('thumb')) {
+    e.respondWith(
+      caches.open(FILES).then(async (cache) => {
+        const hit = await cache.match(req.url);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok) cache.put(req.url, res.clone());
         return res;
       }),
     );

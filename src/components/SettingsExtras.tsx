@@ -258,10 +258,11 @@ export function PdfIndexButton() {
 export function AttachmentsSection() {
   const [busy, setBusy] = useState<string | null>(null);
   const [rep, setRep] = useState<AttachmentReport | null>(null);
+  const [thumbs, setThumbs] = useState<{ total: number; missing: string[] } | null>(null);
   const [err, setErr] = useState('');
   const run = async () => {
     setBusy('A verificar…'); setErr(''); setRep(null);
-    try { setRep(await checkAttachments((d, t) => setBusy(`A verificar… ${d} de ${t}`))); }
+    try { setRep(await checkAttachments((d, t) => setBusy(`A verificar… ${d} de ${t}`))); setThumbs(await import('../lib/thumbs').then((m) => m.thumbStatus()).catch(() => null)); }
     catch (e: any) { setErr(e?.message || String(e)); }
     finally { setBusy(null); }
   };
@@ -314,6 +315,7 @@ export function AttachmentsSection() {
               )}
             </>
           )}
+          {thumbs && thumbs.total > 0 && <p className="muted">Miniaturas das listas: {thumbs.total - thumbs.missing.length} de {thumbs.total} imagens.{thumbs.missing.length > 0 ? ' As que faltam são criadas sozinhas com a FlyNotes aberta no computador.' : ''}</p>}
           {rep.pendingHere > 0 && <p className="muted">Neste dispositivo há {rep.pendingHere} anexos à espera de envio.{rep.lastError ? ` Último erro: ${rep.lastError}` : ''}</p>}
         </div>
       )}

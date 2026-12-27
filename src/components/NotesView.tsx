@@ -1,3 +1,4 @@
+import { Thumb } from './Thumb';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Note } from '../lib/db';
 import { useAllNotes, useNotebooks, useTags, useSearchContext, useLocalPref, useSettings } from '../hooks';
@@ -293,7 +294,7 @@ export function NoteCard({ note, mode, active, terms, query, notebookName, tags,
           {mode !== 'list' && tags.slice(0, 3).map((t) => <span key={t.id} className={tagClass(t, 'mini-tag')} style={tagStyle(t)}>{t.name}</span>)}
         </div>
       </div>
-      {thumb && mode !== 'list' && <img className="note-thumb" src={thumb} alt="" loading="lazy" style={thumbRot && (mode !== 'cards' || thumbRot === 180) ? { transform: `rotate(${thumbRot}deg)` } : undefined} />}
+      {thumb && mode !== 'list' && <Thumb className="note-thumb" src={thumb} style={thumbRot && (mode !== 'cards' || thumbRot === 180) ? { transform: `rotate(${thumbRot}deg)` } : undefined} />}
     </div>
   );
 }

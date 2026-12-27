@@ -1,18 +1,36 @@
 // Carregamento direto de ficheiros grandes (> 4 MB) e migração de anexos.
 //   GET ?health=1                         -> { mode, r2 } estado do armazenamento (sem sessão)
+//   GET ?thumb=id / PUT ?thumb=id         -> lê / guarda a miniatura de uma imagem
+//   GET ?thumbs=1                         -> { ids } imagens que já têm miniatura
+//   (aqui e não num ficheiro próprio: o plano gratuito da Vercel só permite 12 funções)
 //   GET                                   -> { mode: 'r2' | 'blob' | 'fs', enabled } (enabled = Vercel Blob direto)
 //   POST { action: 'presign', id, type }  -> { url } endereço assinado para PUT direto no Cloudflare R2
 //   POST { action: 'migrate', cursor? }   -> copia um lote de anexos do Vercel Blob para o R2
 //   POST { action: 'compare' }             -> compara os anexos do Vercel Blob com os do R2
 //   POST (corpo do @vercel/blob/client)   -> tokens para carregamento direto no Vercel Blob
 import { isAuthed, json, unauthorized } from './_lib/auth.js';
-import { blobEnabled, storageMode, presignUpload, migrateBatch, compareStores, r2Health } from './_lib/storage.js';
+import { blobEnabled, storageMode, presignUpload, migrateBatch, compareStores, r2Health, saveThumb, readThumb, listThumbs } from './_lib/storage.js';
 
 export async function GET(req: Request) {
   // ?health=1: estado do armazenamento, sem sessão (não revela dados nem chaves)
   if (new URL(req.url).searchParams.get('health')) return json({ mode: storageMode(), r2: await r2Health() });
   if (!(await isAuthed(req))) return unauthorized();
+  const q = new URL(req.url).searchParams;
+  if (q.get('thumbs')) return json({ ids: await listThumbs() });
+  const thumb = q.get('thumb');
+  if (thumb !== null) {
+    const t = await readThumb(thumb).catch((e: any) => { console.error('[thumb] leitura falhou', thumb, String(e?.message || e)); return null; });
+    if (!t) return json({ error: 'não encontrada' }, { status: 404 });
+    return new Response(t.bytes as any, { headers: { 'content-type': t.type, 'content-length': String(t.bytes.length), 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } });
+  }
   return json({ mode: storageMode(), enabled: blobEnabled() });
+}
+
+export async function PUT(req: Request) {
+  if (!(await isAuthed(req))) return unauthorized();
+  try { await saveThumb(new URL(req.url).searchParams.get('thumb') || '', await req.arrayBuffer()); }
+  catch (e: any) { return json({ error: String(e?.message || e) }, { status: 400 }); }
+  return json({ ok: true });
 }
 
 export async function POST(req: Request) {

@@ -1,3 +1,4 @@
+import { Thumb } from './Thumb';
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, editedOf } from '../lib/db';
@@ -90,7 +91,7 @@ function RecentWidget({ notes }: { notes: any[] }) {
             return (
               <button key={n.id} className="recent-card" onClick={() => openNote(n.id)}>
                 <strong className="truncate">{n.title || 'Sem título'}</strong>
-                {thumb ? <img src={thumb} alt="" loading="lazy" /> : <p>{n.locked ? '🔒' : flatText(n.text).slice(0, 140)}</p>}
+                {thumb ? <Thumb src={thumb} /> : <p>{n.locked ? '🔒' : flatText(n.text).slice(0, 140)}</p>}
                 <small className="muted">{relDate(editedOf(n))}</small>
               </button>
             );

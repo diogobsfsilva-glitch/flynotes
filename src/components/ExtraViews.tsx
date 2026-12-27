@@ -1,4 +1,5 @@
 // Páginas: Atalhos, Ficheiros (todos os anexos) e Modelos.
+import { Thumb } from './Thumb';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, editedOf, type FileMeta } from '../lib/db';
@@ -100,7 +101,7 @@ export function FilesView() {
         <div className="file-grid">
           {list.map((f) => (
             <button key={f.id} className="file-tile" onClick={() => open(f)}>
-              <div className="file-thumb">{kindOf(f.mime) === 'image' ? <img src={fileUrl(f.id)} alt="" loading="lazy" /> : <span>{fileIcon(f.mime)}</span>}</div>
+              <div className="file-thumb">{kindOf(f.mime) === 'image' ? <Thumb src={fileUrl(f.id)} /> : <span>{fileIcon(f.mime)}</span>}</div>
               <strong className="truncate">{f.name}</strong>
               <small className="muted truncate">{noteMap.get(f.noteId || '')?.title || 'Sem nota'} · {formatBytes(f.size)}</small>
             </button>

@@ -87,6 +87,8 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       if (fixed) toast(`${fixed} caderno(s) com “(N notas)” no nome foram corrigidos`);
       // PDFs ainda sem texto pesquisável (ex.: importados) são indexados em segundo plano
       setTimeout(() => import('./lib/pdfText').then((m) => m.indexPendingPdfs()).catch(() => {}), 8000);
+      // Miniaturas em falta: o computador trata das imagens antigas; o telemóvel só das que já tem
+      setTimeout(() => import('./lib/thumbs').then((m) => m.fillThumbs(!window.matchMedia('(pointer: coarse)').matches)).catch(() => {}), 12000);
     });
     // Destino de partilha do sistema (PWA instalada): /?share_url=…&share_text=…
     const sp = new URLSearchParams(location.search);
