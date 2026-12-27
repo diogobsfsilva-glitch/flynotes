@@ -50,7 +50,7 @@
     "zod": "^4.6.7"
   },
   "overrides": {
-    "zod": "^4.6.6"
+    "zod": "$zod"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.14",
