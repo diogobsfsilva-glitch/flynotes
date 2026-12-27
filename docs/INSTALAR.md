@@ -208,6 +208,16 @@ Um botão no navegador para guardar páginas nas suas notas.
 
 Para guardar uma página: clique no ícone (ou `Alt+Shift+F`), escolha **Artigo**, **Página**, **Seleção**, **Marcador** ou **Captura**, o caderno e as etiquetas.
 
+### Opcional: ligar ao Claude e ao Cursor
+
+Permite fazer perguntas sobre as suas notas, tarefas e agenda. Estas aplicações só podem ler.
+
+1. Na FlyNotes, abra **Definições → Claude e Cursor**, escolha a aplicação e clique em **Gerar código**.
+2. Siga os passos que aparecem. O código só é mostrado uma vez.
+3. Para desligar, clique em **Revogar** ao lado do código: deixa de funcionar de imediato.
+
+O Claude (site e aplicação) só se liga a uma FlyNotes publicada na internet. Use a sua conta pessoal: num plano Team ou Enterprise, o conector ficaria disponível para toda a organização. Das notas encriptadas só se vê o título, nunca o conteúdo.
+
 ---
 
 ## 8. Opcional: notificações e lembretes ao minuto

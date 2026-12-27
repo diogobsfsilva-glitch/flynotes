@@ -32,7 +32,7 @@ async function loadRoutes(): Promise<Record<string, Handlers>> {
     import('../api/clipper.js'), import('../api/cron.js'), import('../api/file.js'), import('../api/login.js'),
     import('../api/passkey.js'), import('../api/password.js'), import('../api/push.js'), import('../api/sync.js'),
   ]);
-  return { backup, 'blob-upload': blobUpload, calendar, clip, clipper, cron, file, login, passkey, password, push, sync } as any;
+  return { backup, 'blob-upload': blobUpload, calendar, clip, clipper, cron, file, login, mcp: clipper, passkey, password, push, sync } as any;
 }
 
 async function toRequest(req: http.IncomingMessage): Promise<Request> {
@@ -120,6 +120,7 @@ export async function startServer(opts: ServerOptions): Promise<http.Server> {
 
   const server = http.createServer((req, res) => {
     if (req.url?.startsWith('/api/')) return void handleApi(req, res);
+    if (req.url?.startsWith('/.well-known/')) { res.writeHead(404); return void res.end(); }
     if (opts.fallback) return opts.fallback(req, res);
     serveStatic(req, res).catch(() => { res.writeHead(500); res.end(); });
   });

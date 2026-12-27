@@ -83,7 +83,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => {
     // about:blank: janela de impressão / PDF de uma nota
     if (isApp(url) || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: path.join(__dirname, '..', 'resources', 'icon.png') } };
-    if (/^(https?|mailto|tel):/.test(url)) shell.openExternal(url);
+    if (/^(https?|mailto|tel|cursor):/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => { if (!isApp(url)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });

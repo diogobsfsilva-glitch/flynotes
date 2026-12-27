@@ -11,7 +11,7 @@ import { ACCENTS, SIDEBAR_STYLES, applyAccent, DEFAULT_ACCENT } from '../lib/the
 import { Icon, confirmDialog, toast } from '../ui';
 import { syncTitle } from './Sidebar';
 import { importStructure } from './stacks';
-import { BackupsSection, PushSection, PasskeySection, PasswordSection, ClipperSection, PdfIndexButton, AttachmentsSection } from './SettingsExtras';
+import { BackupsSection, PushSection, PasskeySection, PasswordSection, ClipperSection, AssistantSection, PdfIndexButton, AttachmentsSection } from './SettingsExtras';
 
 export function SettingsView({ onLogout }: { onLogout: () => void }) {
   const notebooks = useNotebooks();
@@ -90,6 +90,7 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
       <PasswordSection />
       <PasskeySection />
       <ClipperSection />
+      <AssistantSection />
       <AttachmentsSection />
       <BackupsSection />
 

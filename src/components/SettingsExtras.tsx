@@ -146,6 +146,100 @@ export function ClipperSection() {
   );
 }
 
+/** Claude e Cursor: código só de leitura para fazerem perguntas sobre as notas (servidor MCP em /api/mcp). */
+export function AssistantSection() {
+  const [tokens, setTokens] = useState<{ id: string; name: string; createdAt: number; lastUsedAt?: number }[]>([]);
+  const [code, setCode] = useState('');
+  const [app, setApp] = useState<'claude' | 'cursor' | 'code'>('claude');
+  const [busy, setBusy] = useState(false);
+  const load = () => fetch('/api/clipper?tokens=mcp').then((r) => r.json()).then((j) => setTokens(j.tokens || [])).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const post = (body: object) => fetch('/api/clipper', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'mcp', ...body }) });
+  const LABEL = { claude: 'Claude', cursor: 'Cursor', code: 'Claude Code' };
+  const url = `${location.origin}/api/mcp`;
+  const local = location.protocol !== 'https:';
+  const create = async () => {
+    setBusy(true);
+    try {
+      const r = await post({ action: 'token', name: LABEL[app] });
+      const j = await r.json();
+      if (!r.ok) return toast(j.error || 'Não foi possível gerar o código');
+      setCode(j.token);
+      load();
+    } catch { toast('Sem ligação ao servidor'); } finally { setBusy(false); }
+  };
+  const revoke = async (id: string) => {
+    if (!(await confirmDialog('Revogar este código? A aplicação que o usa deixa logo de poder ler as suas notas.', { danger: true, ok: 'Revogar' }))) return;
+    try {
+      if (!(await post({ action: 'revoke', id })).ok) throw new Error();
+      setCode('');
+    } catch { toast('Não foi possível revogar o código. Tente de novo.'); }
+    load();
+  };
+  const copy = async (text: string) => { try { await navigator.clipboard.writeText(text); toast('Copiado'); } catch { toast('Selecione o texto e copie com Ctrl+C'); } };
+  const field = (label: string, value: string) => (
+    <label className="copy-field"><span>{label}</span>
+      <span className="row gap"><input className="input" readOnly value={value} onFocus={(e) => e.currentTarget.select()} /><button type="button" className="btn" onClick={() => copy(value)} aria-label={`Copiar: ${label}`}><Icon name="copy" size={15} /> Copiar</button></span>
+    </label>
+  );
+  const server = { url, headers: { Authorization: `Bearer ${code}` } };
+  return (
+    <section className="settings-card">
+      <h3><Icon name="link" size={16} /> Claude e Cursor</h3>
+      <p className="muted">Faça perguntas ao Claude ou ao Cursor sobre as suas notas, tarefas e agenda. Só podem ler: não alteram nem apagam nada. Das notas encriptadas só veem o título.</p>
+      <p className="muted">O que for lido para responder é enviado à empresa dessa aplicação. Qualquer pessoa com o código pode ler as suas notas: não o partilhe.</p>
+      <div className="seg" role="group" aria-label="Aplicação a ligar">
+        {(['claude', 'cursor', 'code'] as const).map((k) => <button key={k} type="button" className={app === k ? 'on' : ''} aria-pressed={app === k} onClick={() => { setApp(k); setCode(''); }}>{LABEL[k]}</button>)}
+      </div>
+      {app === 'claude' && local && <p className="muted">O Claude só consegue ligar-se a uma FlyNotes publicada na internet. Nesta instalação, só neste computador, use o Cursor ou o Claude Code.</p>}
+      {!code && <button className="btn primary" onClick={create} disabled={busy || (app === 'claude' && local)}>{busy ? 'A gerar…' : `Gerar código para o ${LABEL[app]}`}</button>}
+      {code && (
+        <div className="clipper-code">
+          <p><b>Faça a ligação agora</b> — por segurança, o código não volta a ser mostrado.</p>
+          {app === 'claude' && <>
+            {field('Endereço', url)}
+            {field('Código', code)}
+            <ol className="clipper-steps">
+              <li>No Claude, abrir <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Conectores</a> e escolher <b>Add</b> → <b>Add custom connector</b>.</li>
+              <li>Colar o endereço e dar o nome <b>FlyNotes</b>.</li>
+              <li>Na forma de entrar, escolher <b>API key</b>, colar o código e, em <b>Send as</b>, escolher <b>Authorization: Bearer</b>.</li>
+              <li>Se não aparecer <b>API key</b>: em <b>Request headers</b>, escolher <b>authorization</b> e escrever <b>Bearer</b>, um espaço e o código.</li>
+              <li>Clicar em <b>Add</b>.</li>
+            </ol>
+            <p><b>Use a sua conta pessoal.</b> Num plano Team ou Enterprise, o conector fica disponível para toda a organização e todos poderiam ler as suas notas.</p>
+          </>}
+          {app === 'cursor' && <>
+            <p><a className="btn primary" href={`cursor://anysphere.cursor-deeplink/mcp/install?name=flynotes&config=${encodeURIComponent(btoa(JSON.stringify(server)))}`}><Icon name="plus" size={15} /> Adicionar ao Cursor</a></p>
+            <p>Se o Cursor não abrir, cole isto no ficheiro <code>.cursor/mcp.json</code> da sua pasta de utilizador:</p>
+            <textarea className="input" readOnly rows={10} value={JSON.stringify({ mcpServers: { flynotes: server } }, null, 2)} onFocus={(e) => e.currentTarget.select()} aria-label="Configuração para o Cursor" />
+            <button className="btn" onClick={() => copy(JSON.stringify({ mcpServers: { flynotes: server } }, null, 2))}><Icon name="copy" size={15} /> Copiar</button>
+          </>}
+          {app === 'code' && <>
+            <p>Cole este comando no terminal:</p>
+            <textarea className="input" readOnly rows={4} value={`claude mcp add --transport http --scope user flynotes ${url} --header "Authorization: Bearer ${code}"`} onFocus={(e) => e.currentTarget.select()} aria-label="Comando para o Claude Code" />
+            <button className="btn" onClick={() => copy(`claude mcp add --transport http --scope user flynotes ${url} --header "Authorization: Bearer ${code}"`)}><Icon name="copy" size={15} /> Copiar comando</button>
+          </>}
+        </div>
+      )}
+      {tokens.length > 0 && (
+        <table className="table compact">
+          <thead><tr><th>Aplicação ligada</th><th>Criado</th><th>Último uso</th><th></th></tr></thead>
+          <tbody>
+            {tokens.map((t) => (
+              <tr key={t.id}>
+                <td>{t.name}</td>
+                <td>{new Date(t.createdAt).toLocaleDateString('pt-PT')}</td>
+                <td>{t.lastUsedAt ? relDate(t.lastUsedAt) : 'nunca'}</td>
+                <td><button className="btn small" onClick={() => revoke(t.id)}>Revogar</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 /** Alterar a password de acesso. */
 export function PasswordSection() {
   const [open, setOpen] = useState(false);

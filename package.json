@@ -1,6 +1,6 @@
 {
   "name": "flynotes",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "scripts": {
     "dev": "tsx server/dev.ts",
     "build": "vite build",
@@ -11,6 +11,7 @@
     "reset-password": "tsx server/reset-password.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "@mozilla/readability": "^0.6.0",
     "@neondatabase/serverless": "^1.2.0",
     "@simplewebauthn/browser": "^14.0.0",
@@ -45,7 +46,8 @@
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "zod": "^4.6.6"

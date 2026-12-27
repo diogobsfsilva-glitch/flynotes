@@ -1,22 +1,16 @@
 // Web Clipper (extensão do navegador): lista cadernos/etiquetas e cria notas a partir de páginas recortadas.
 // Autenticação: sessão normal (cookie) ou código de ligação gerado nas Definições (Authorization: Bearer …).
-import { randomBytes } from 'node:crypto';
-import { isAuthed, json, unauthorized, sign, safeEqual } from './_lib/auth.js';
-import { db, pushDocs, getMetaValue, setMetaValue, type DocIn } from './_lib/db.js';
+// Este ficheiro responde também em /api/mcp (ligação ao Claude e ao Cursor, ver _lib/mcp.ts):
+// o plano gratuito da Vercel só permite 12 funções e já estão todas usadas.
+import { isAuthed, json, unauthorized } from './_lib/auth.js';
+import { db, pushDocs, type DocIn } from './_lib/db.js';
 import { saveFile } from './_lib/storage.js';
+import { createToken, findToken, listTokens, newId, revokeToken, touchToken, type Kind } from './_lib/tokens.js';
 
-type Token = { id: string; name: string; createdAt: number; lastUsedAt?: number };
-
-const newId = (n = 20) => randomBytes(24).toString('base64url').replace(/[-_]/g, 'x').slice(0, n);
-
-async function tokenAuth(req: Request): Promise<Token | null> {
-  const h = req.headers.get('authorization') || '';
-  const m = h.match(/^Bearer\s+fnc_([A-Za-z0-9]+)\.([A-Za-z0-9_-]+)$/);
-  if (!m) return null;
-  if (!safeEqual(sign('clipper:' + m[1]), m[2])) return null;
-  const tokens = await getMetaValue<Token[]>('clipper_tokens', []);
-  return tokens.find((t) => t.id === m[1]) || null; // revogado = já não está na lista
-}
+const isMcp = (req: Request) => { const u = new URL(req.url); return /\/mcp\/?$/.test(u.pathname) || u.searchParams.has('mcp'); };
+const mcp = async (req: Request) => (await import('./_lib/mcp.js')).handleMcp(req);
+const kindOf = (v: unknown): Kind => (v === 'mcp' ? 'mcp' : 'clipper');
+const tokenAuth = (req: Request) => findToken(req, 'clipper');
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
 const out = (data: unknown, status = 200) => json(data, { status, headers: cors });
@@ -26,12 +20,13 @@ export async function OPTIONS() {
 }
 
 // GET /api/clipper            -> cadernos, etiquetas e caderno predefinido (para a extensão)
-// GET /api/clipper?tokens=1   -> lista de códigos de ligação (só com sessão)
+// GET /api/clipper?tokens=1   -> lista de códigos do Web Clipper (só com sessão); ?tokens=mcp -> do Claude e do Cursor
 export async function GET(req: Request) {
+  if (isMcp(req)) return mcp(req);
   const url = new URL(req.url);
   if (url.searchParams.get('tokens')) {
     if (!(await isAuthed(req))) return unauthorized();
-    return json({ tokens: await getMetaValue<Token[]>('clipper_tokens', []) });
+    return json({ tokens: await listTokens(kindOf(url.searchParams.get('tokens'))) });
   }
   if (!(await isAuthed(req)) && !(await tokenAuth(req))) return out({ error: 'unauthorized' }, 401);
   const q = await db();
@@ -83,25 +78,22 @@ async function clean(html: string, base: string): Promise<{ html: string; text: 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 // POST /api/clipper                 -> cria uma nota { title, url, html?, excerpt?, mode, notebookId?, tags?, comment?, screenshot? }
-// POST /api/clipper { action: 'token', name }      -> cria um código de ligação (só com sessão)
+// POST /api/clipper { action: 'token', kind?, name } -> cria um código de ligação (só com sessão)
 // POST /api/clipper { action: 'revoke', id }       -> revoga um código (só com sessão)
 export async function POST(req: Request) {
+  if (isMcp(req)) return mcp(req);
   const body = await req.json().catch(() => null);
   if (!body) return out({ error: 'Pedido inválido' }, 400);
 
   if (body.action === 'token' || body.action === 'revoke') {
     if (!(await isAuthed(req))) return unauthorized();
-    const tokens = await getMetaValue<Token[]>('clipper_tokens', []);
+    const kind = kindOf(body.kind);
     if (body.action === 'revoke') {
-      await setMetaValue('clipper_tokens', tokens.filter((t) => t.id !== body.id));
+      await revokeToken(kind, String(body.id || ''));
       return json({ ok: true });
     }
-    if (tokens.length >= 10) return json({ error: 'Já tem 10 códigos de ligação. Revogue um antes de criar outro.' }, { status: 400 });
-    const id = newId(16);
-    const t: Token = { id, name: String(body.name || 'Navegador').slice(0, 60), createdAt: Date.now() };
-    await setMetaValue('clipper_tokens', [...tokens, t]);
-    // O código completo só é mostrado uma vez; o servidor guarda apenas o identificador
-    return json({ token: `fnc_${id}.${sign('clipper:' + id)}`, ...t });
+    const t = await createToken(kind, String(body.name || (kind === 'mcp' ? 'Claude ou Cursor' : 'Navegador')));
+    return t ? json(t) : json({ error: 'Já tem 10 códigos de ligação. Revogue um antes de criar outro.' }, { status: 400 });
   }
 
   const viaToken = await tokenAuth(req);
@@ -177,9 +169,6 @@ export async function POST(req: Request) {
   });
   const res = await pushDocs(docs);
   if (res.rejected.length) return out({ error: 'Não foi possível guardar a nota' }, 500);
-  if (viaToken) {
-    const tokens = await getMetaValue<Token[]>('clipper_tokens', []);
-    await setMetaValue('clipper_tokens', tokens.map((t) => (t.id === viaToken.id ? { ...t, lastUsedAt: now } : t))).catch(() => {});
-  }
+  if (viaToken) await touchToken('clipper', viaToken.id).catch(() => {});
   return out({ ok: true, id: noteId, title });
 }

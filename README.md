@@ -23,6 +23,7 @@ A FlyNotes é uma aplicação de notas pessoal, de código aberto e **totalmente
 - **Pesquisa** — instantânea, sem acentos, com operadores como `tag:`, `notebook:`, `intitle:`, `todo:`, `created:`.
 - **Tarefas, lembretes e calendário** — com prazos, prioridades, repetição, eventos repetidos (diários, semanais, mensais e anuais), notificações no telemóvel e ligação a calendários Google/Outlook/iCloud (leitura).
 - **Funciona offline** — escreve sem rede e sincroniza quando a ligação voltar; edições em conflito ficam guardadas numa cópia.
+- **Claude e Cursor** — pode fazer perguntas ao Claude, ao Claude Code ou ao Cursor sobre as suas notas, tarefas e agenda. Só leitura, com um código que pode revogar a qualquer momento (servidor MCP incluído).
 - **Web Clipper** — extensão para Chrome e Edge que guarda artigos, páginas, seleções e capturas de ecrã. As imagens das páginas ficam guardadas na FlyNotes, mesmo que o site as apague.
 - **Importação do Evernote** — ficheiros `.enex`, com anexos, etiquetas e datas. Exporta para ENEX, Markdown, HTML e PDF.
 - **Segurança** — password, Face ID / impressão digital (passkeys), notas encriptadas com frase-passe, cópias de segurança diárias com restauro.
@@ -121,6 +122,7 @@ Para desenvolver: `npm run dev` (recarrega ao editar) e `npm run typecheck`.
 - Os dados ficam na base de dados e no armazenamento da **sua** conta. Ninguém além de si lhes acede.
 - A aplicação está protegida por password; 5 tentativas erradas bloqueiam o acesso durante 15 minutos.
 - Escolha uma password forte e nunca partilhe o ficheiro `.env` nem as variáveis da Vercel.
+- A ligação ao Claude e ao Cursor é opcional e só lê. O que for lido é enviado à empresa dessa aplicação; o conteúdo das notas encriptadas fica de fora.
 - As notas encriptadas usam AES-256; se esquecer a frase-passe, o conteúdo não pode ser recuperado.
 
 ## Apoiar o projeto
@@ -151,6 +153,7 @@ A FlyNotes é um projeto independente. **Não tem qualquer ligação à Evernote
 - **Search** — instant, accent-insensitive, with Evernote-style operators such as `tag:`, `notebook:`, `intitle:`, `todo:` and `created:`.
 - **Tasks, reminders and calendar** — due dates, priorities, recurrence, push notifications, and read-only Google / Outlook / iCloud calendar feeds.
 - **Offline first** — write without a connection and sync later; conflicting edits are kept as a separate copy, never lost.
+- **Claude and Cursor** — ask Claude, Claude Code or Cursor about your notes, tasks and agenda. Read-only, with a code you can revoke at any time (built-in MCP server).
 - **Web Clipper** — a Chrome and Edge extension that saves articles, full pages, selections, bookmarks and screenshots.
 - **Evernote import** — `.enex` files with attachments, tags and dates. Exports to ENEX, Markdown, HTML and PDF.
 - **Security** — password, Face ID / fingerprint (passkeys), per-note encryption, daily backups with restore.

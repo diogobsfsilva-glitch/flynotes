@@ -1147,3 +1147,7 @@ html.td-active, html.td-active body { overflow: hidden; overscroll-behavior: non
 .slash-star.on, .slash-row.on .slash-star, .slash-row:hover .slash-star { opacity: 1; }
 .slash-star.on { color: #eab308; }
 @media (pointer: coarse) { .slash-star { opacity: .6; } }
+/* Ligação ao Claude e ao Cursor */
+.copy-field { display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: 13px; color: var(--text-2); }
+.copy-field .input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
+.clipper-code .clipper-steps { margin: 4px 0; }

@@ -12,7 +12,11 @@
   },
   "rewrites": [
     {
-      "source": "/((?!api/|assets/).*)",
+      "source": "/api/mcp",
+      "destination": "/api/clipper?mcp=1"
+    },
+    {
+      "source": "/((?!api/|assets/|\\.well-known/).*)",
       "destination": "/index.html"
     }
   ],
