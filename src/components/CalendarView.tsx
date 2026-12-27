@@ -7,7 +7,9 @@ import { useActiveNotes, useSettings, useLocalPref } from '../hooks';
 import { fetchCalendar, testCalendar, CAL_COLORS, type ExtEvent } from '../lib/calendars';
 import { navigate, openNote, useRoute } from '../lib/router';
 import { uid, escapeHtml, toLocalInput, fromLocalInput } from '../lib/util';
-import { Icon, Menu, Modal, showModal, toast, confirmDialog, askText, useMedia } from '../ui';
+import { expandSeries, type Occurrence, type Repeat } from '../../api/_lib/recur';
+import { canEditAll, editSeries, isFirst, normalize, nthOf, removeFromSeries, type Change, type Scope } from '../lib/series';
+import { Icon, Menu, Modal, showModal, toast, confirmDialog, chooseDialog, askText, useMedia } from '../ui';
 import { editTask } from './NoteEditor';
 
 type View = 'month' | 'week' | 'day' | 'agenda';
@@ -15,6 +17,7 @@ type Item = {
   key: string; kind: 'event' | 'ext' | 'task' | 'reminder' | 'note';
   title: string; start: number; end: number; allDay: boolean; color: string; done?: boolean;
   ref?: CalEvent | ExtEvent | Task | Note;
+  occ?: Occurrence; // dia de um evento repetido
 };
 
 const WD = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
@@ -80,13 +83,18 @@ export function CalendarView() {
 
   const items: Item[] = useMemo(() => {
     const out: Item[] = [];
-    if (layers.events) for (const e of events) out.push({ key: 'e' + e.id, kind: 'event', title: e.title || '(sem título)', start: e.start, end: e.end, allDay: !!e.allDay, color: e.color || LOCAL_COLOR, ref: e });
+    if (layers.events) for (const e of events) {
+      const base = { kind: 'event' as const, title: e.title || '(sem título)', allDay: !!e.allDay, color: e.color || LOCAL_COLOR, ref: e };
+      if (!e.repeat) { out.push({ ...base, key: 'e' + e.id, start: e.start, end: e.end }); continue; }
+      // Margem de um mês, para o mini calendário também marcar os dias à volta
+      for (const o of expandSeries(e, range.from.getTime() - 31 * 86400000, range.to.getTime() + 31 * 86400000)) out.push({ ...base, key: 'e' + e.id + '@' + o.day, start: o.start, end: o.end, occ: o });
+    }
     for (const e of ext) out.push({ key: 'x' + e.calId + e.uid, kind: 'ext', title: e.title, start: e.allDay ? sod(new Date(new Date(e.start).toISOString().slice(0, 10) + 'T00:00:00')).getTime() : e.start, end: e.allDay ? sod(new Date(new Date(e.end - 1).toISOString().slice(0, 10) + 'T00:00:00')).getTime() + 86399999 : e.end, allDay: e.allDay, color: e.color, ref: e });
     if (layers.tasks) for (const t of tasks) if (t.due) out.push({ key: 't' + t.id, kind: 'task', title: t.title || 'Tarefa', start: t.due, end: t.due + 1800000, allDay: false, color: TASK_COLOR, done: !!t.done, ref: t });
     if (layers.reminders) for (const n of notes) if (n.reminderAt) out.push({ key: 'r' + n.id, kind: 'reminder', title: n.title || 'Sem título', start: n.reminderAt, end: n.reminderAt + 1800000, allDay: false, color: REM_COLOR, done: !!n.reminderDone, ref: n });
     if (layers.notes) for (const n of notes) out.push({ key: 'n' + n.id, kind: 'note', title: n.title || 'Sem título', start: n.createdAt, end: n.createdAt, allDay: true, color: '#64748b', ref: n });
     return out.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start - b.start);
-  }, [events, ext, tasks, notes, layers.events, layers.tasks, layers.reminders, layers.notes]);
+  }, [events, ext, tasks, notes, range, layers.events, layers.tasks, layers.reminders, layers.notes]);
 
   const byDay = useMemo(() => {
     const m = new Map<string, Item[]>();
@@ -116,7 +124,7 @@ export function CalendarView() {
         : 'Próximos 60 dias';
 
   const openItem = (it: Item) => {
-    if (it.kind === 'event') editEvent(it.ref as CalEvent);
+    if (it.kind === 'event') editEvent(it.ref as CalEvent, false, it.occ);
     else if (it.kind === 'ext') showExt(it.ref as ExtEvent, subs);
     else if (it.kind === 'task') editTask(it.ref as Task);
     else openNote((it.ref as Note).id);
@@ -248,7 +256,7 @@ function MiniMonth({ cursor, onPick, marked }: { cursor: Date; onPick: (d: Date)
 function Chip({ it, onClick, showTime = true }: { it: Item; onClick: () => void; showTime?: boolean }) {
   return (
     <button className={'cal-chip' + (it.allDay ? ' allday' : '') + (it.done ? ' done' : '') + (it.end < Date.now() ? ' past' : '')}
-      style={{ ['--c' as any]: it.color }} onClick={(e) => { e.stopPropagation(); onClick(); }} title={`${it.allDay ? '' : hm(it.start) + ' '}${it.title}`}>
+      style={{ ['--c' as any]: it.color }} onClick={(e) => { e.stopPropagation(); onClick(); }} title={`${it.allDay ? '' : hm(it.start) + ' '}${it.title}${it.occ ? ' (repete-se)' : ''}`}>
       {!it.allDay && <i className="cal-sq" />}
       {it.kind === 'task' && (it.done ? '☑ ' : '☐ ')}
       {!it.allDay && showTime && <span className="cal-time">{hm(it.start)}</span>} <span className="truncate">{it.title}</span>
@@ -329,7 +337,7 @@ function TimeGrid({ days, byDay, onItem, onNew, onDay }: { days: Date[]; byDay: 
                 <button key={it.key} className={'tg-ev' + (it.done ? ' done' : '')} style={{ top, height, left: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, ['--c' as any]: it.color }}
                   onClick={(e) => { e.stopPropagation(); onItem(it); }} onDoubleClick={(e) => e.stopPropagation()} title={it.title}>
                   <strong className="truncate">{it.kind === 'task' ? (it.done ? '☑ ' : '☐ ') : ''}{it.title}</strong>
-                  {height > 32 && <small>{hm(it.start)}{it.kind !== 'task' && it.kind !== 'reminder' ? ' – ' + hm(it.end) : ''}</small>}
+                  {height > 32 && <small>{it.occ ? '↻ ' : ''}{hm(it.start)}{it.kind !== 'task' && it.kind !== 'reminder' ? ' – ' + hm(it.end) : ''}</small>}
                 </button>
               ))}
             </div>
@@ -376,7 +384,7 @@ function Agenda({ from, byDay, onItem }: { from: Date; byDay: Map<string, Item[]
               <button key={it.key} className="agenda-item" onClick={() => onItem(it)}>
                 <i className="cal-dot" style={{ background: it.color }} />
                 <span className="agenda-time">{it.allDay ? 'Dia todo' : hm(it.start)}</span>
-                <span className={'truncate' + (it.done ? ' done-text' : '')}>{it.kind === 'task' ? '☐ ' : it.kind === 'reminder' ? '🔔 ' : ''}{it.title}</span>
+                <span className={'truncate' + (it.done ? ' done-text' : '')}>{it.kind === 'task' ? '☐ ' : it.kind === 'reminder' ? '🔔 ' : ''}{it.title}{it.occ && <span className="muted" title="Repete-se"> ↻</span>}</span>
               </button>
             ))}
           </div>
@@ -387,34 +395,83 @@ function Agenda({ from, byDay, onItem }: { from: Date; byDay: Map<string, Item[]
 }
 
 // ---------- Diálogos ----------
-export function editEvent(ev: CalEvent, isNew = false) {
-  return showModal<void>((done) => <EventDialog ev={ev} isNew={isNew} done={done} />);
+export function editEvent(ev: CalEvent, isNew = false, occ?: Occurrence) {
+  return showModal<void>((done) => <EventDialog ev={ev} isNew={isNew} occ={occ} done={done} />);
 }
 
-function EventDialog({ ev, isNew, done }: { ev: CalEvent; isNew: boolean; done: () => void }) {
-  const [e, setE] = useState<CalEvent>(ev);
+const seriesOf = async (id: string) => alive(await db.events.toArray()).filter((d) => d.seriesId === id);
+/** Evento novo com repetição: guarda o fuso e acerta «2.ª terça-feira» com a data escolhida. */
+function asSeries(e: CalEvent): CalEvent {
+  if (!e.repeat) return e;
+  const d = new Date(e.start);
+  const nth = e.repeat.nth ? nthOf(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()), e.repeat.nth) : undefined;
+  return { ...e, repeat: { ...e.repeat, nth }, tz: e.tz || Intl.DateTimeFormat().resolvedOptions().timeZone };
+}
+async function apply(c: Change) {
+  for (const e of c.save) await put('events', e);
+  for (const id of c.remove) await removeDoc('events', id);
+}
+
+/** Só este dia, este e os seguintes, ou todos? */
+function askScope(title: string, m: CalEvent, occ: Occurrence, one: boolean, all = true, allHint = 'Toda a série, incluindo os dias que já passaram') {
+  const day = new Date(occ.start).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' });
+  return chooseDialog<Scope>(title, [
+    ...(one ? [{ value: 'one' as const, label: 'Só este dia', hint: day }] : []),
+    ...(isFirst(m, occ.day) ? [] : [{ value: 'next' as const, label: 'Este e os seguintes', hint: `A partir de ${day}; os anteriores ficam como estão` }]),
+    ...(all ? [{ value: 'all' as const, label: 'Todos', hint: allHint }] : []),
+  ]);
+}
+
+function EventDialog({ ev, isNew, occ, done }: { ev: CalEvent; isNew: boolean; occ?: Occurrence; done: () => void }) {
+  // Num evento repetido a janela mostra o dia que foi aberto, e não o primeiro da série
+  const [opened] = useState<CalEvent>(() => (occ ? { ...ev, start: occ.start, end: occ.end, noteId: ev.notes?.[occ.day] || null } : ev));
+  const [e, setE] = useState<CalEvent>(opened);
   const set = (k: keyof CalEvent, v: any) => setE({ ...e, [k]: v });
   const dateOnly = (t: number) => toLocalInput(t).slice(0, 10);
   const save = async () => {
     if (!e.title.trim()) return done();
-    const end = e.end < e.start ? e.start + 3600000 : e.end;
-    await put('events', { ...e, title: e.title.trim(), end });
+    const x: CalEvent = { ...e, title: e.title.trim(), end: e.end < e.start ? e.start + 3600000 : e.end };
+    if (occ) {
+      if (JSON.stringify(x) === JSON.stringify(opened)) return done();
+      const rule = JSON.stringify(x.repeat || null) !== JSON.stringify(ev.repeat);
+      const scope = await askScope('Aplicar a alteração a…', ev, occ, !rule, canEditAll(ev, occ.day, x.repeat), x.repeat ? undefined : 'Fica só este dia; os outros desaparecem, incluindo os que já passaram');
+      if (!scope) return; // volta à janela do evento
+      const c = editSeries(ev, occ, x, scope, await seriesOf(ev.id), uid());
+      if (!c) return toast(NO_DAYS);
+      await apply(c);
+      return done();
+    }
+    const n = normalize(asSeries(x));
+    if (!n) return toast(NO_DAYS);
+    await put('events', n);
     done();
   };
+  const remove = async () => {
+    if (occ) {
+      const scope = await askScope('Eliminar…', ev, occ, true);
+      if (!scope) return;
+      await apply(removeFromSeries(ev, occ, scope, await seriesOf(ev.id)));
+      return done();
+    }
+    if (await confirmDialog('Eliminar este evento?', { danger: true, ok: 'Eliminar' })) { await removeDoc('events', e.id); done(); }
+  };
   const meetingNote = async () => {
+    if (occ && JSON.stringify(e) !== JSON.stringify(opened)) return toast('Guarde primeiro as alterações ao evento.');
     const when = new Date(e.start).toLocaleString('pt-PT', { dateStyle: 'full', timeStyle: e.allDay ? undefined : 'short' });
     const n = await createNote({
       title: e.title || 'Reunião',
       content: `<p><strong>Data:</strong> ${escapeHtml(when)}</p>${e.location ? `<p><strong>Local:</strong> ${escapeHtml(e.location)}</p>` : ''}<p><strong>Participantes:</strong> </p><h2>Notas</h2><p></p><h2>Decisões</h2><ul><li><p></p></li></ul><h2>Próximos passos</h2><ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p></p></li></ul>`,
     });
-    await put('events', { ...e, noteId: n.id });
+    // Numa série, cada dia tem a sua nota
+    if (occ) await put('events', { ...ev, notes: { ...ev.notes, [occ.day]: n.id } });
+    else await put('events', normalize(asSeries({ ...e, noteId: n.id })) || { ...e, noteId: n.id, repeat: null });
     done();
     navigate('notes', n.id);
   };
   return (
     <Modal title={isNew ? 'Novo evento' : 'Evento'} onClose={save}
       footer={<>
-        {!isNew && <button className="btn danger-text" onClick={async () => { if (await confirmDialog('Eliminar este evento?', { danger: true, ok: 'Eliminar' })) { await removeDoc('events', e.id); done(); } }}>Eliminar</button>}
+        {!isNew && <button className="btn danger-text" onClick={remove}>Eliminar</button>}
         <span className="flex-1" />
         <button className="btn" onClick={done}>Cancelar</button>
         <button className="btn primary" onClick={save}>Guardar</button>
@@ -435,17 +492,62 @@ function EventDialog({ ev, isNew, done }: { ev: CalEvent; isNew: boolean; done: 
             <option value="">Sem lembrete</option><option value="0">Na hora</option><option value="10">10 min antes</option><option value="30">30 min antes</option><option value="60">1 hora antes</option><option value="1440">1 dia antes</option>
           </select>
         </label>
+        <label>Repetir
+          <select className="input" value={e.repeat?.freq || ''} onChange={(x) => set('repeat', x.target.value ? { freq: x.target.value, interval: 1, until: e.repeat?.until || null } : null)}>
+            <option value="">Não repetir</option><option value="daily">Diariamente</option><option value="weekly">Semanalmente</option><option value="monthly">Mensalmente</option><option value="yearly">Anualmente</option>
+          </select>
+        </label>
+        {e.repeat && <label>Repetir até
+          <input className="input" type="date" min={dateOnly(e.start)} value={e.repeat.until || ''} onChange={(x) => set('repeat', { ...e.repeat, until: x.target.value || null })} />
+          <small className="muted">{e.repeat.until ? 'Este dia ainda conta' : 'Vazio: sem fim'}</small>
+        </label>}
       </div>
+      {e.repeat && <RepeatOptions e={e} same={!!occ && dateOnly(e.start) === dateOnly(opened.start) && e.repeat.freq === ev.repeat?.freq && !ev.repeat.nth} first={ev.start} onChange={(r) => set('repeat', r)} />}
+      {ev.seriesId && <p className="muted small">Este dia foi alterado à parte. As mudanças à série não o afetam.</p>}
       <textarea className="input" rows={3} placeholder="Descrição" value={e.description || ''} onChange={(x) => set('description', x.target.value)} />
       <div className="row gap wrap" style={{ marginTop: 10 }}>
         <span className="muted small">Cor:</span>
-        {[LOCAL_COLOR, ...CAL_COLORS].map((c) => <button key={c} className={'color-dot' + ((e.color || LOCAL_COLOR) === c ? ' on' : '')} style={{ background: c }} onClick={() => set('color', c)} />)}
+        {[...new Set([LOCAL_COLOR, ...CAL_COLORS])].map((c) => <button key={c} className={'color-dot' + ((e.color || LOCAL_COLOR) === c ? ' on' : '')} style={{ background: c }} onClick={() => set('color', c)} />)}
       </div>
       <div className="row gap" style={{ marginTop: 12 }}>
         <Icon name="note" size={15} className="muted" />
         {e.noteId ? <a href={`#/note/${e.noteId}`} onClick={() => save()}>Abrir nota da reunião</a> : <button className="link-btn" onClick={meetingNote}>Criar nota da reunião</button>}
       </div>
     </Modal>
+  );
+}
+
+const NO_DAYS = 'A data de fim é anterior ao primeiro dia da repetição.';
+const UNITS = { daily: ['dia', 'dias'], weekly: ['semana', 'semanas'], monthly: ['mês', 'meses'], yearly: ['ano', 'anos'] };
+
+/** De quantos em quantos, em que dias da semana e, por mês, no dia 14 ou na 2.ª terça-feira. */
+function RepeatOptions({ e, same, first, onChange }: { e: CalEvent; same: boolean; first: number; onChange: (r: Repeat) => void }) {
+  const r = e.repeat!;
+  const d = new Date(e.start);
+  const wd = d.getDay();
+  const days = r.days?.length ? r.days : [wd];
+  const toggle = (n: number) => {
+    const next = days.includes(n) ? days.filter((x) => x !== n) : [...days, n].sort();
+    if (next.length) onChange({ ...r, days: next });
+  };
+  // Dia 28 de fevereiro de uma série no dia 31: continua a ser «dia 31»
+  const date = same ? Math.max(r.day || 0, new Date(first).getDate()) : d.getDate();
+  const wall = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const nth = nthOf(wall), last = nthOf(wall, -1) === -1;
+  const name = WD[(wd + 6) % 7], fem = wd >= 1 && wd <= 5;
+  return (
+    <div className="repeat-opts">
+      <span>A cada <input className="input" type="number" min={1} max={99} aria-label="Intervalo da repetição" value={r.interval} onChange={(x) => onChange({ ...r, interval: Math.min(99, Math.max(1, Math.round(Number(x.target.value)) || 1)) })} /> {UNITS[r.freq][r.interval > 1 ? 1 : 0]}</span>
+      {r.freq === 'weekly' && <span className="repeat-days">{[1, 2, 3, 4, 5, 6, 0].map((n, i) => (
+        <button key={n} type="button" className={days.includes(n) ? 'on' : ''} aria-pressed={days.includes(n)} title={WD[i]} onClick={() => toggle(n)}>{WD_SHORT[i]}</button>
+      ))}</span>}
+      {r.freq === 'monthly' && <select className="input inline" aria-label="Dia do mês" value={r.nth ? nthOf(wall, r.nth) : 0} onChange={(x) => onChange({ ...r, day: undefined, nth: Number(x.target.value) || undefined })}>
+        <option value={0}>no dia {date}</option>
+        {nth > 0 && <option value={nth}>{fem ? 'na' : 'no'} {nth}.{fem ? 'ª' : 'º'} {name}{fem ? '-feira' : ''}</option>}
+        {last && <option value={-1}>{fem ? 'na última' : 'no último'} {name}{fem ? '-feira' : ''}</option>}
+      </select>}
+      {(r.freq === 'monthly' || r.freq === 'yearly') && !r.nth && date > 28 && <small className="muted">Nos meses mais curtos fica no último dia.</small>}
+    </div>
   );
 }
 

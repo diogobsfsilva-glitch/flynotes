@@ -21,7 +21,7 @@ A FlyNotes é uma aplicação de notas pessoal, de código aberto e **totalmente
 - **Anexos dentro da nota** — imagens, PDF, vídeo, gravações de voz e ficheiros, com tamanho ajustável. O texto de PDF e de imagens digitalizadas fica pesquisável. As listas usam miniaturas leves, para abrirem depressa no telemóvel.
 - **Organização** — cadernos agrupados em stacks, etiquetas com cores e hierarquia (tabela, grupos, filtros e edição em lote), atalhos, notas fixadas, arrastar e largar (também no telemóvel).
 - **Pesquisa** — instantânea, sem acentos, com operadores como `tag:`, `notebook:`, `intitle:`, `todo:`, `created:`.
-- **Tarefas, lembretes e calendário** — com prazos, prioridades, repetição, notificações no telemóvel e ligação a calendários Google/Outlook/iCloud (leitura).
+- **Tarefas, lembretes e calendário** — com prazos, prioridades, repetição, eventos repetidos (diários, semanais, mensais e anuais), notificações no telemóvel e ligação a calendários Google/Outlook/iCloud (leitura).
 - **Funciona offline** — escreve sem rede e sincroniza quando a ligação voltar; edições em conflito ficam guardadas numa cópia.
 - **Web Clipper** — extensão para Chrome e Edge que guarda artigos, páginas, seleções e capturas de ecrã.
 - **Importação do Evernote** — ficheiros `.enex`, com anexos, etiquetas e datas. Exporta para ENEX, Markdown, HTML e PDF.

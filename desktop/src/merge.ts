@@ -139,10 +139,11 @@ export function planMerge(local: Doc[], cloud: Doc[], sent: Sent): Plan {
   // ---------- Tarefas, eventos, modelos e pesquisas guardadas ----------
   const simple: Record<string, { name: string; sig: string[] }> = {
     task: { name: 'title', sig: ['title', 'done', 'due', 'description'] },
-    event: { name: 'title', sig: ['title', 'start', 'end', 'description'] },
+    event: { name: 'title', sig: ['title', 'start', 'end', 'description', 'repeat', 'skip'] },
     template: { name: 'name', sig: ['name', 'title', 'content'] },
     search: { name: 'name', sig: ['name', 'query'] },
   };
+  const eventTo = new Map<string, string>();
   for (const [type, { name, sig }] of Object.entries(simple)) {
     const s = (d: Doc) => JSON.stringify(sig.map((k) => d.data[k] || ''));
     const bySig = new Map(ofType(cloud, type).map((d) => [s(d), d.id]));
@@ -152,9 +153,14 @@ export function planMerge(local: Doc[], cloud: Doc[], sent: Sent): Plan {
       if (!push) continue;
       const data = { ...d.data, id: to, [name]: (d.data[name] || '') + (copy ? COPY : '') };
       if (data.noteId) data.noteId = noteTo.get(data.noteId) || data.noteId;
+      // Notas de cada dia de um evento repetido
+      if (data.notes) data.notes = Object.fromEntries(Object.entries(data.notes).map(([day, n]) => [day, noteTo.get(n as string) || n]));
+      eventTo.set(d.id, to);
       out.push({ ...d, id: to, data });
     }
   }
+  // Os dias que saíram de uma série continuam ligados a ela
+  for (const d of out) if (d.type === 'event' && d.data.seriesId) d.data.seriesId = eventTo.get(d.data.seriesId) || d.data.seriesId;
   return { docs: out, files, sent: next, added, same };
 }
 

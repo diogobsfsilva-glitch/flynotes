@@ -1,3 +1,4 @@
+import { expandSeries } from '../api/_lib/recur';
 import { useEffect, useState } from 'react';
 import { useRoute, navigate, href, openNote } from './lib/router';
 import { db } from './lib/db';
@@ -251,10 +252,12 @@ function useReminders() {
         }
       }
       const events = alive(await db.events.toArray());
-      for (const ev of events) {
-        if (ev.reminderMin == null) continue;
-        const at = ev.start - ev.reminderMin * 60000;
-        if (at <= now && now - at < 86400000 && ev.end > now - 3600000) {
+      for (const m of events) {
+        if (m.reminderMin == null) continue;
+        const before = m.reminderMin * 60000;
+        for (const ev of m.repeat ? expandSeries(m, now - 86400000, now + before).map((o) => ({ ...m, ...o })) : [m]) {
+          const at = ev.start - before;
+          if (at > now || now - at >= 86400000 || ev.end <= now - 3600000) continue;
           fire('e' + ev.id + at, ev.title || 'Evento', `${new Date(ev.start).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}${ev.location ? ' · ' + ev.location : ''}`, () => navigate('calendar', undefined, { d: toLocalInput(ev.start).slice(0, 10) }));
         }
       }

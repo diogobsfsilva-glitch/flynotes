@@ -1075,3 +1075,13 @@ html.td-active, html.td-active body { overflow: hidden; overscroll-behavior: non
   .tags-bulk { top: calc(-18px - var(--safe-t)); }
   .tag-check { width: 22px; height: 22px; }
 }
+
+/* Repetição de eventos */
+.form-grid > label { min-width: 0; }
+.form-grid .input { width: 100%; min-width: 0; }
+.repeat-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 12px; }
+.repeat-opts input[type=number] { width: 64px; display: inline-block; margin: 0 4px; }
+.repeat-opts select { width: auto; }
+.repeat-days { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.repeat-days button { min-width: 40px; min-height: 34px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-2); color: inherit; cursor: pointer; }
+.repeat-days button.on { background: var(--accent); border-color: var(--accent); color: #fff; }

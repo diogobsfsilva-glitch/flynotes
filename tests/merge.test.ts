@@ -106,6 +106,19 @@ test('bloco de rascunho entra como nota, uma só vez, e nada se estiver vazio ou
   assert.equal(planMerge([pad('igual')], [pad('igual')], {}).docs.length, 0);
 });
 
+test('evento repetido: junta a série com as notas de cada dia e os dias alterados', () => {
+  const rep = { freq: 'weekly', interval: 1 };
+  const local = [
+    doc('event', 'serie00001', { title: 'Reunião', start: 1, end: 2, repeat: rep, skip: ['2027-03-09'] }),
+    doc('event', 'diaunico01', { title: 'Outra', start: 3, end: 4, seriesId: 'serie00001' }),
+  ];
+  const p = planMerge(local, [doc('event', 'serie00001', { title: 'Reunião', start: 1, end: 2, repeat: null })], {});
+  const s = p.docs.find((d) => d.data.repeat)!;
+  assert.ok(s && s.id !== 'serie00001');
+  assert.equal(p.docs.find((d) => d.data.seriesId)!.data.seriesId, s.id);
+  assert.equal(planMerge(local, local, {}).docs.length, 0);
+});
+
 test('etiquetas em ciclo não bloqueiam', () => {
   const p = planMerge([doc('tag', 'tagLoc01', { name: 'a', parentId: 'tagLoc02' }), doc('tag', 'tagLoc02', { name: 'b', parentId: 'tagLoc01' })], [], {});
   assert.equal(p.docs.length, 2);

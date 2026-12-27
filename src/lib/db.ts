@@ -1,3 +1,4 @@
+import type { Repeat } from '../../api/_lib/recur';
 import Dexie, { type Table } from 'dexie';
 
 export interface Base {
@@ -96,6 +97,11 @@ export interface CalEvent extends Base {
   noteId?: string | null;
   reminderMin?: number | null;
   createdAt: number;
+  repeat?: Repeat | null; // série: start/end são os da primeira ocorrência
+  tz?: string; // fuso em que a série foi criada
+  skip?: string[]; // dias retirados da série (eliminados ou alterados à parte)
+  notes?: Record<string, string>; // nota de reunião de cada dia da série
+  seriesId?: string | null; // evento de um só dia que saiu de uma série
 }
 
 export interface KV extends Base {

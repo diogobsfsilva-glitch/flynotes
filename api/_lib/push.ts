@@ -1,4 +1,5 @@
 // Notificações push (Web Push / VAPID): lembretes de notas, tarefas e eventos mesmo com a app fechada.
+import { expandSeries } from './recur.js';
 import { db, getMetaValue, setMetaValue } from './db.js';
 
 async function webpush() {
@@ -36,6 +37,12 @@ export async function sendToAll(payload: { title: string; body: string; url?: st
 
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
 
+/** Ocorrências de um evento repetido, como se fossem eventos separados. Uma série com dados inválidos é ignorada. */
+function repeated(e: any, from: number, to: number): { id: string; data: any }[] {
+  try { return expandSeries({ ...e.data, start: Number(e.data.start), end: Number(e.data.end) }, from, to).map((o) => ({ id: e.id, data: { ...e.data, start: o.start, end: o.end } })); }
+  catch (err: any) { console.error('[push] repetição inválida', e.id, String(err?.message || err)); return []; }
+}
+
 /** Envia os lembretes cujo momento chegou desde a última verificação (no máximo 3 horas atrás). */
 export async function tick() {
   const q = await db();
@@ -50,7 +57,12 @@ export async function tick() {
   for (const n of notes) if (!Number(n.data.reminderDone) && !Number(n.data.trashed)) due.push({ key: `n:${n.id}:${n.data.reminderAt}`, title: n.data.title || 'Lembrete', body: 'Lembrete de nota', url: `/#/note/${n.id}` });
   const tasks = await q(`select id, data from docs where type = 'task' and not deleted and coalesce((data->>'done')::int, 0) = 0 and coalesce((data->>'reminderAt')::bigint, (data->>'due')::bigint) > $1 and coalesce((data->>'reminderAt')::bigint, (data->>'due')::bigint) <= $2`, [last, now]);
   for (const t of tasks) due.push({ key: `t:${t.id}:${t.data.reminderAt || t.data.due}`, title: t.data.title || 'Tarefa', body: t.data.reminderAt ? 'Lembrete de tarefa' : 'Prazo da tarefa', url: '/#/tasks' });
-  const events = await q(`select id, data from docs where type = 'event' and not deleted and (data->>'reminderMin') is not null and ((data->>'start')::bigint - (data->>'reminderMin')::bigint * 60000) > $1 and ((data->>'start')::bigint - (data->>'reminderMin')::bigint * 60000) <= $2`, [last, now]);
+  const single = await q(`select id, data from docs where type = 'event' and not deleted and (data->>'repeat') is null and (data->>'reminderMin') is not null and ((data->>'start')::bigint - (data->>'reminderMin')::bigint * 60000) > $1 and ((data->>'start')::bigint - (data->>'reminderMin')::bigint * 60000) <= $2`, [last, now]);
+  const series = await q(`select id, data from docs where type = 'event' and not deleted and (data->>'repeat') is not null and (data->>'reminderMin') is not null`);
+  const events = [...single, ...series.flatMap((e) => {
+    const before = Number(e.data.reminderMin) * 60000;
+    return repeated(e, last + before + 1, now + before).filter((o) => o.data.start - before > last && o.data.start - before <= now);
+  })];
   for (const e of events) due.push({ key: `e:${e.id}:${e.data.start}`, title: e.data.title || 'Evento', body: `${fmtTime(Number(e.data.start))}${e.data.location ? ' · ' + e.data.location : ''}`, url: `/#/calendar?d=${new Date(Number(e.data.start)).toLocaleDateString('en-CA', { timeZone: 'Europe/Lisbon' })}` });
   let sent = 0;
   for (const d of due) {
@@ -75,7 +87,9 @@ export async function morningSummary() {
   const inDay = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: tz }) === today;
   const tasks = (await q(`select data from docs where type = 'task' and not deleted and coalesce((data->>'done')::int,0) = 0 and (data->>'due')::bigint between $1 and $2`, [start, end])).filter((r) => inDay(Number(r.data.due)));
   const overdue = await q(`select count(*)::int as n from docs where type = 'task' and not deleted and coalesce((data->>'done')::int,0) = 0 and (data->>'due')::bigint < $1`, [start]);
-  const events = (await q(`select data from docs where type = 'event' and not deleted and (data->>'start')::bigint between $1 and $2`, [start, end])).filter((r) => inDay(Number(r.data.start)));
+  const single = await q(`select data from docs where type = 'event' and not deleted and (data->>'repeat') is null and (data->>'start')::bigint between $1 and $2`, [start, end]);
+  const series = await q(`select id, data from docs where type = 'event' and not deleted and (data->>'repeat') is not null`);
+  const events = [...single, ...series.flatMap((e) => repeated(e, start, end))].filter((r) => inDay(Number(r.data.start))).sort((a, b) => a.data.start - b.data.start);
   const rem = (await q(`select data from docs where type = 'note' and not deleted and (data->>'reminderAt')::bigint between $1 and $2`, [start, end])).filter((r) => inDay(Number(r.data.reminderAt)) && !Number(r.data.reminderDone) && !Number(r.data.trashed));
   const parts = [];
   if (events.length) parts.push(`${events.length} evento(s): ${events.slice(0, 3).map((e) => `${fmtTime(Number(e.data.start))} ${e.data.title}`).join(', ')}`);
