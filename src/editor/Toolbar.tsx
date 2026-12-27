@@ -1,7 +1,7 @@
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Icon, Menu, askText, chooseDialog, type MenuItem } from '../ui';
-import { sortTable, setTableFilter, getTableFilter, setTableBorders } from './tables';
+import { Icon, Menu, askText, chooseDialog, toast, type MenuItem } from '../ui';
+import { sortTable, setTableFilter, getTableFilter, setTableAttrs, columnsToCursor } from './tables';
 
 async function chooseColor(title: string): Promise<string | null | undefined> {
   const v = await chooseDialog(title, [{ value: '__none', label: 'Sem cor (padrão)', icon: '⬜' }, ...CELL_COLORS.map(([l, c]) => ({ value: c, label: l, icon: '■' }))]);
@@ -47,6 +47,8 @@ export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarA
       codeBlock: e.isActive('codeBlock'),
       link: e.isActive('link'),
       table: e.isActive('table'),
+      callout: e.isActive('callout'),
+      section: e.isActive('details'),
       highlight: e.isActive('highlight'),
       sub: e.isActive('subscript'),
       sup: e.isActive('superscript'),
@@ -179,7 +181,10 @@ export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarA
           { label: 'Tabela', icon: 'table', onClick: () => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
           { label: 'Bloco de código', icon: 'code', onClick: () => c().toggleCodeBlock().run() },
           { label: 'Citação', icon: 'quote', onClick: () => c().toggleBlockquote().run() },
+          { label: 'Caixa de destaque', icon: 'info', checked: s.callout, onClick: () => (s.callout ? c().unsetCallout().run() : c().setCallout().run()) },
+          { label: 'Secção que abre e fecha', icon: 'chevronRight', checked: s.section, onClick: () => (s.section ? c().unsetDetails().run() : c().setSection().run()) },
           { label: 'Linha divisória', icon: 'hr', onClick: () => c().setHorizontalRule().run() },
+          { label: 'Quebra de página', icon: 'file', onClick: () => c().setPageBreak().run() },
           { label: 'Data e hora', icon: 'calendar', onClick: () => c().insertContent(new Date().toLocaleString('pt-PT', { dateStyle: 'long', timeStyle: 'short' }) + ' ').run() },
           { divider: true },
           { label: 'Código em linha', icon: 'code', onClick: () => c().toggleCode().run() },
@@ -206,18 +211,24 @@ export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarA
             { divider: true },
             { label: 'Linha de cabeçalho (topo)', onClick: () => c().toggleHeaderRow().run() },
             { label: 'Coluna de cabeçalho (primeira)', onClick: () => c().toggleHeaderColumn().run() },
+            { label: 'Fixar até esta coluna', icon: 'pin', onClick: () => {
+              const { upTo, total } = columnsToCursor(editor);
+              if (upTo >= total) return toast('Ponha o cursor numa coluna antes da última: essa e as anteriores ficam sempre à vista.');
+              setTableAttrs(editor, { frozenCols: upTo });
+            } },
+            ...(columnsToCursor(editor).frozen ? [{ label: 'Deixar de fixar colunas', icon: 'close', onClick: () => setTableAttrs(editor, { frozenCols: null }) }] : []),
             { label: 'Cor de fundo da célula', icon: 'palette', onClick: async () => {
               const v = await chooseColor('Cor de fundo da célula');
               if (v !== undefined) c().setCellAttribute('backgroundColor', v).run();
             } },
             { divider: true },
-            { label: 'Bordas: contínuas', onClick: () => setTableBorders(editor, { borderStyle: null }) },
-            { label: 'Bordas: tracejadas', onClick: () => setTableBorders(editor, { borderStyle: 'dashed' }) },
-            { label: 'Bordas: grossas', onClick: () => setTableBorders(editor, { borderStyle: 'thick' }) },
-            { label: 'Sem bordas', onClick: () => setTableBorders(editor, { borderStyle: 'none' }) },
+            { label: 'Bordas: contínuas', onClick: () => setTableAttrs(editor, { borderStyle: null }) },
+            { label: 'Bordas: tracejadas', onClick: () => setTableAttrs(editor, { borderStyle: 'dashed' }) },
+            { label: 'Bordas: grossas', onClick: () => setTableAttrs(editor, { borderStyle: 'thick' }) },
+            { label: 'Sem bordas', onClick: () => setTableAttrs(editor, { borderStyle: 'none' }) },
             { label: 'Cor das bordas…', icon: 'palette', onClick: async () => {
               const v = await chooseColor('Cor das bordas');
-              if (v !== undefined) setTableBorders(editor, { borderColor: v });
+              if (v !== undefined) setTableAttrs(editor, { borderColor: v });
             } },
             { divider: true },
             { label: 'Eliminar linha', danger: true, onClick: () => c().deleteRow().run() },

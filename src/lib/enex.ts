@@ -246,6 +246,17 @@ async function htmlToEnml(html: string, resources: string[], stats: ExportStats)
     if (!root.contains(ul) || ul.parentElement?.closest('ul[data-type="taskList"]')) continue; // só as de topo
     ul.replaceWith(convertTaskList(ul, 0));
   }
+  // Caixas de destaque e secções: o Evernote não conhece as nossas; fica o aspeto da caixa e o título a negrito
+  for (const el of Array.from(root.querySelectorAll('div[data-type="callout"]'))) {
+    const icon = el.getAttribute('data-icon');
+    el.setAttribute('style', 'border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 12px; background-color: #f9fafb;');
+    if (icon) (el.querySelector('p, h1, h2, h3') || el).prepend(icon + ' ');
+  }
+  for (const s of Array.from(root.querySelectorAll('summary'))) {
+    const div = doc.createElement('div');
+    div.innerHTML = `<b>${s.innerHTML}</b>`;
+    s.replaceWith(div);
+  }
   // Imagens e ficheiros -> en-media
   const media = Array.from(root.querySelectorAll('img, div[data-type="file"]'));
   for (const el of media) {
@@ -386,6 +397,7 @@ export function htmlToMarkdown(html: string): string {
       case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6':
         return '\n' + '#'.repeat(+tag[1]) + ' ' + kids().trim() + '\n\n';
       case 'p': return kids().trim() + '\n\n';
+      case 'summary': return kids().trim() ? `**${kids().trim()}**\n\n` : '';
       case 'br': return '  \n';
       case 'strong': case 'b': return `**${kids()}**`;
       case 'em': case 'i': return `*${kids()}*`;
@@ -414,6 +426,7 @@ export function htmlToMarkdown(html: string): string {
         return '\n' + head + rows.slice(1).map((r) => `| ${r.join(' | ')} |`).join('\n') + '\n\n';
       }
       case 'div':
+        if (el.getAttribute('data-type') === 'callout') return `${el.getAttribute('data-icon') || ''} ${kids()}`.trim().split('\n').map((l) => ('> ' + l).trimEnd()).join('\n') + '\n\n';
         if (el.getAttribute('data-type') === 'file') return `[📎 ${el.getAttribute('data-name')}](${fileUrl(el.getAttribute('data-id') || '')})\n\n`;
         return kids();
       default: return kids();
@@ -427,8 +440,16 @@ export function noteToHtmlDocument(n: Note): string {
 <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;line-height:1.6;color:#222}
 img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px 10px}
 ul[data-type=taskList]{list-style:none;padding-left:4px}li[data-checked=true]{text-decoration:line-through;color:#888}
-li[data-type=taskItem]::before{content:'☐ '}li[data-checked=true]::before{content:'☑ '}</style></head>
-<body><h1>${escapeHtml(n.title || 'Sem título')}</h1>${n.content}</body></html>`;
+li[data-type=taskItem]::before{content:'☐ '}li[data-checked=true]::before{content:'☑ '}
+[data-type=callout]{border-radius:10px;padding:10px 14px 10px 44px;margin:12px 0;position:relative;background:#f3f4f6;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+[data-type=callout]::before{content:attr(data-icon);position:absolute;left:14px;top:10px}[data-type=callout]>:first-child{margin-top:0}[data-type=callout]>:last-child{margin-bottom:0}
+[data-kind=ideia]{background:#fef9c3}[data-kind=info]{background:#dbeafe}[data-kind=decisao]{background:#dcfce7}[data-kind=aviso]{background:#ffedd5}[data-kind=importante]{background:#fee2e2}[data-kind=pergunta]{background:#ede9fe}
+details{margin:10px 0}summary{font-weight:600}details>div{padding-left:18px}
+hr[data-type=page-break]{border:0;border-top:1px dashed #ccc}
+[data-float]{max-width:45%;margin:4px 0 8px}[data-float][width]{max-width:75%}[data-float=left]{float:left;margin-right:16px}[data-float=right]{float:right;margin-left:16px}figure [data-float]{float:none;max-width:100%;margin:0}
+table,details,[data-type=callout],hr{clear:both}
+@media print{hr[data-type=page-break]{border:0;margin:0;height:0;break-after:page}}</style></head>
+<body><h1>${escapeHtml(n.title || 'Sem título')}</h1>${n.content.replace(/<details\b(?![^>]*\bopen\b)/g, '<details open')}</body></html>`;
 }
 
 /** Remove o sufixo "(N notas)" que o Evernote acrescenta aos nomes dos ficheiros exportados. */

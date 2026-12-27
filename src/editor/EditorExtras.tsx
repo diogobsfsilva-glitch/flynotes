@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { setFind, findStep, findInfo, replaceCurrent, replaceAll } from './find';
+import { openSections } from './blocks';
 import { useLocalPref } from '../hooks';
 import { Icon, Modal, showModal, askText, toast } from '../ui';
 
@@ -44,8 +45,10 @@ export function TocButton({ editor, noteId, scrollEl }: { editor: Editor; noteId
   const headings = useEditorState({
     editor,
     selector: ({ editor: e }) => {
-      const out: { level: number; text: string; pos: number }[] = [];
-      e.state.doc.forEach((n, pos) => { if (n.type.name === 'heading' && n.textContent.trim()) out.push({ level: n.attrs.level, text: n.textContent, pos }); });
+      // i = ordem entre todos os títulos da nota, também os que estão dentro de caixas e secções
+      const out: { level: number; text: string; i: number }[] = [];
+      let i = 0;
+      e.state.doc.descendants((n) => { if (n.type.name === 'heading') { if (n.textContent.trim()) out.push({ level: n.attrs.level, text: n.textContent, i }); i++; } return !n.isTextblock; });
       return out;
     },
     equalityFn: (a, b) => JSON.stringify(a) === JSON.stringify(b),
@@ -62,6 +65,7 @@ export function TocButton({ editor, noteId, scrollEl }: { editor: Editor; noteId
   if (!headings || headings.length < 2) return null;
   const go = (i: number) => {
     const el = editor.view.dom.querySelectorAll('h1, h2, h3')[i] as HTMLElement | undefined;
+    openSections(el);
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setOpen(false);
   };
@@ -71,7 +75,7 @@ export function TocButton({ editor, noteId, scrollEl }: { editor: Editor; noteId
       {open && (
         <div className="toc-panel">
           <div className="toc-title">Índice</div>
-          {headings.map((h, i) => (
+          {headings.map(({ i, ...h }) => (
             <div key={i} className={'toc-item l' + h.level}>
               <button onClick={() => go(i)} className="truncate">{h.text}</button>
               <button className="toc-link" title="Copiar ligação para esta secção" onClick={() => { navigator.clipboard?.writeText(`#/note/${noteId}?h=${i}`); toast('Ligação para a secção copiada — cole-a noutra nota'); }}><Icon name="link" size={13} /></button>

@@ -1,4 +1,4 @@
-// Tabelas avançadas: ordenar linhas, filtrar (vista temporária) e estilo das bordas.
+// Tabelas avançadas: ordenar linhas, filtrar (vista temporária), fixar colunas e estilo das bordas.
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -29,11 +29,38 @@ export class ResizableTableView extends TableView {
     if (!pmView.editable) this.rail.style.display = 'none';
     // A pega acompanha o canto da tabela, qualquer que seja a largura
     if (typeof ResizeObserver !== 'undefined') {
-      this.ro = new ResizeObserver(() => { this.rail.style.width = this.table.offsetWidth + 'px'; });
+      this.ro = new ResizeObserver(() => { this.rail.style.width = this.table.offsetWidth + 'px'; this.freeze(); });
       this.ro.observe(this.table);
+      this.ro.observe(this.dom);
     }
     this.grip.addEventListener('pointerdown', (e) => this.startDrag(e));
     this.grip.addEventListener('dblclick', (e) => { e.preventDefault(); this.commit(null); });
+  }
+  /** Colunas fixas: diz a cada célula fixada a que distância da esquerda fica (soma das larguras anteriores). */
+  private freeze() {
+    const map = TableMap.get(this.node);
+    const n = Math.min(Number(this.node.attrs.frozenCols) || 0, map.width - 1);
+    this.table.classList.toggle('frozen', n > 0);
+    if (n <= 0) return;
+    // Sem larguras escolhidas, a tabela encolhia até caber: precisa de largura para haver o que deslizar
+    let sized = false;
+    this.node.firstChild?.forEach((cell) => { if (cell.attrs.colwidth) sized = true; });
+    if (!sized) this.table.style.minWidth = map.width * 120 + 'px';
+    const row = Array.from(this.contentDOM.children).find((r) => r.children.length === map.width && (r as HTMLElement).offsetWidth) as HTMLElement | undefined;
+    const widths = row ? Array.from(row.children, (x) => (x as HTMLElement).getBoundingClientRect().width) : this.cols().map((x) => x.getBoundingClientRect().width);
+    let left = -1; // a borda é partilhada entre células: sem isto via-se uma nesga do que passa por trás
+    for (let i = 0; i < map.width; i++) {
+      // Num ecrã estreito as colunas fixas não podem tapar o resto da tabela
+      const fits = i < n && left + widths[i] <= this.dom.clientWidth * 0.7;
+      if (fits) this.table.style.setProperty('--fz' + i, left + 'px');
+      else { this.table.style.removeProperty('--fz' + i); left = Infinity; }
+      left += widths[i];
+    }
+  }
+  update(node: PMNode) {
+    if (!super.update(node)) return false;
+    this.freeze();
+    return true;
   }
   private cols(): HTMLElement[] { return Array.from(this.colgroup.children) as HTMLElement[]; }
   private startDrag(e: PointerEvent) {
@@ -109,6 +136,11 @@ export const StyledTable = Table.extend({
         parseHTML: (el) => el.getAttribute('data-border-color'),
         renderHTML: (a) => (a.borderColor ? { 'data-border-color': a.borderColor, style: `--tb-color:${a.borderColor}` } : {}),
       },
+      frozenCols: {
+        default: null,
+        parseHTML: (el) => Number(el.getAttribute('data-frozen-cols')) || null,
+        renderHTML: (a) => (a.frozenCols ? { 'data-frozen-cols': String(a.frozenCols) } : {}),
+      },
       borderStyle: {
         default: null,
         parseHTML: (el) => el.getAttribute('data-border-style'),
@@ -172,7 +204,42 @@ export function sortTable(editor: Editor, dir: 'asc' | 'desc') {
   editor.view.dispatch(editor.state.tr.replaceWith(t.pos, t.pos + t.node.nodeSize, next));
 }
 
-export function setTableBorders(editor: Editor, attrs: { borderColor?: string | null; borderStyle?: string | null }) {
+/** Marca as células das colunas fixas (só na vista). */
+export const TableFreeze = Extension.create({
+  name: 'tableFreeze',
+  addProseMirrorPlugins() {
+    const build = (doc: PMNode) => {
+      const decos: Decoration[] = [];
+      doc.descendants((node, pos) => {
+        if (node.type.name !== 'table') return !node.isTextblock;
+        if (!node.attrs.frozenCols) return true;
+        const map = TableMap.get(node);
+        const n = Math.min(node.attrs.frozenCols, map.width - 1);
+        for (const cell of new Set(map.map)) {
+          const r = map.findCell(cell);
+          if (r.right <= n) decos.push(Decoration.node(pos + 1 + cell, pos + 1 + cell + node.nodeAt(cell)!.nodeSize, { class: 'fz', style: `left:var(--fz${r.left})` }));
+        }
+        return true;
+      });
+      return DecorationSet.create(doc, decos);
+    };
+    const key = new PluginKey<DecorationSet>('tableFreeze');
+    return [new Plugin({ key, state: { init: (_, s) => build(s.doc), apply: (tr, prev) => (tr.docChanged ? build(tr.doc) : prev) }, props: { decorations: (s) => key.getState(s) } })];
+  },
+});
+
+/** Número de colunas até à do cursor, inclusive (conta com células juntas). */
+export function columnsToCursor(editor: Editor): { upTo: number; total: number; frozen: number } {
+  const t = currentTable(editor);
+  if (!t) return { upTo: 0, total: 0, frozen: 0 };
+  const map = TableMap.get(t.node);
+  const { $from } = editor.state.selection;
+  let upTo = 1;
+  for (let d = $from.depth; d > 0; d--) if (/^table(Cell|Header)$/.test($from.node(d).type.name)) { upTo = map.findCell($from.before(d) - t.pos - 1).right; break; }
+  return { upTo, total: map.width, frozen: Math.min(t.node.attrs.frozenCols || 0, map.width - 1) };
+}
+
+export function setTableAttrs(editor: Editor, attrs: { frozenCols?: number | null; borderColor?: string | null; borderStyle?: string | null }) {
   const t = currentTable(editor);
   if (!t) return;
   editor.view.dispatch(editor.state.tr.setNodeMarkup(t.pos, undefined, { ...t.node.attrs, ...attrs }));

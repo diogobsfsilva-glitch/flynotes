@@ -13,6 +13,12 @@ export const CaptionedImage = Image.extend({
         parseHTML: (el) => normRot(Number(el.getAttribute('data-rotate')) || 0),
         renderHTML: (attrs) => (normRot(attrs.rotate) ? { 'data-rotate': String(normRot(attrs.rotate)) } : {}),
       },
+      // Texto à volta: a imagem encosta a um dos lados
+      float: {
+        default: null,
+        parseHTML: (el) => normFloat(el.getAttribute('data-float')),
+        renderHTML: (attrs) => (normFloat(attrs.float) ? { 'data-float': attrs.float } : {}),
+      },
       caption: {
         default: '',
         parseHTML: (el) => el.closest('figure')?.querySelector('figcaption')?.textContent || el.getAttribute('data-caption') || '',
@@ -26,7 +32,7 @@ export const CaptionedImage = Image.extend({
   renderHTML({ node, HTMLAttributes }) {
     const img: any = ['img', { ...HTMLAttributes, alt: node.attrs.caption || HTMLAttributes.alt || '' }];
     if (!node.attrs.caption) return img;
-    return ['figure', { 'data-type': 'image' }, img, ['figcaption', {}, node.attrs.caption]];
+    return ['figure', { 'data-type': 'image', ...(normFloat(node.attrs.float) ? { 'data-float': node.attrs.float } : {}) }, img, ['figcaption', {}, node.attrs.caption]];
   },
   addNodeView() {
     return ({ node, editor, getPos }) => {
@@ -44,7 +50,12 @@ export const CaptionedImage = Image.extend({
       grip.title = 'Arraste para alterar o tamanho (duplo clique: tamanho original)';
       // Largura pedida (atributo width) = largura da caixa visível, já rodada
       let boxWidth: number | null = Number(node.attrs.width) || null;
+      const floating = () => fig.isConnected && getComputedStyle(fig).float !== 'none'; // no telemóvel a imagem ocupa a largura toda
+      const room = () => (floating() ? (fig.parentElement?.clientWidth || 0) * (boxWidth ? 0.75 : 0.45) : fig.clientWidth);
       const layout = () => {
+        const f = normFloat(node.attrs.float);
+        if (f) fig.dataset.float = f; else delete fig.dataset.float;
+        fig.classList.toggle('sized', !!boxWidth);
         const q = normRot(node.attrs.rotate);
         wrap.dataset.rotate = String(q);
         if (q === 0 || q === 180) {
@@ -55,7 +66,7 @@ export const CaptionedImage = Image.extend({
         // 90° ou 270°: a imagem fica deitada, por isso a caixa troca largura e altura
         const nw = img.naturalWidth, nh = img.naturalHeight;
         if (!nw || !nh) return; // ainda a carregar: volta a ser chamado no 'load'
-        const avail = fig.clientWidth || nh;
+        const avail = room() || nh;
         const bw = Math.min(boxWidth || nh, avail);
         const bh = Math.round((bw * nw) / nh);
         Object.assign(img.style, {
@@ -82,11 +93,12 @@ export const CaptionedImage = Image.extend({
         grip.setPointerCapture(e.pointerId);
         const startX = e.clientX;
         const w0 = wrap.getBoundingClientRect().width;
-        const maxW = fig.clientWidth || w0;
+        const side = floating() && normFloat(node.attrs.float) === 'right' ? -1 : 1; // encostada à direita, cresce para a esquerda
+        const maxW = floating() ? (fig.parentElement?.clientWidth || w0) * 0.75 : fig.clientWidth || w0;
         let w: number | null = Number(node.attrs.width) || null;
         wrap.classList.add('resizing');
         const move = (ev: PointerEvent) => {
-          const nw = Math.round(Math.min(maxW, Math.max(60, w0 + ev.clientX - startX)));
+          const nw = Math.round(Math.min(maxW, Math.max(60, w0 + side * (ev.clientX - startX))));
           w = nw;
           applyWidth(nw);
         };
@@ -150,10 +162,29 @@ export const CaptionedImage = Image.extend({
         const cur = editor.state.doc.nodeAt(pos);
         if (cur) editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...cur.attrs, rotate: normRot(cur.attrs.rotate + 90) }));
       };
+      const flo = document.createElement('button');
+      flo.type = 'button';
+      flo.className = 'img-autocap img-float';
+      const paintFloat = () => {
+        const f = normFloat(node.attrs.float);
+        flo.textContent = f === 'right' ? '◨ À direita' : f === 'left' ? '◧ À esquerda' : '◨ Texto à volta';
+        flo.title = f === 'right' ? 'Passar a imagem para a esquerda' : f === 'left' ? 'Voltar a ter a imagem sozinha na linha' : 'Pôr a imagem à direita, com o texto à volta';
+      };
+      paintFloat();
+      flo.onclick = () => {
+        const pos = typeof getPos === 'function' ? getPos() : null;
+        const cur = pos == null ? null : editor.state.doc.nodeAt(pos);
+        if (!cur) return;
+        const f = normFloat(cur.attrs.float);
+        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos!, undefined, { ...cur.attrs, float: f === 'right' ? 'left' : f === 'left' ? null : 'right' }));
+      };
       const bar = document.createElement('div');
       bar.className = 'img-capbar';
-      bar.append(cap, rot, auto);
-      if (!editor.isEditable) { cap.readOnly = true; auto.remove(); rot.remove(); grip.remove(); if (!cap.value) bar.style.display = 'none'; }
+      const tools = document.createElement('span'); // com texto à volta, os botões ficam sobre a imagem
+      tools.className = 'img-tools';
+      tools.append(rot, flo, auto);
+      bar.append(cap, tools);
+      if (!editor.isEditable) { cap.readOnly = true; auto.remove(); rot.remove(); flo.remove(); grip.remove(); if (!cap.value) bar.style.display = 'none'; }
       fig.append(wrap, bar);
       img.addEventListener('error', () => explainBrokenImage(img, fig));
       img.addEventListener('load', () => fig.querySelector('.img-broken')?.remove());
@@ -167,6 +198,7 @@ export const CaptionedImage = Image.extend({
           node = n;
           if (img.getAttribute('src') !== n.attrs.src) img.src = n.attrs.src;
           applyWidth(Number(n.attrs.width) || null); // também volta a aplicar a rotação
+          paintFloat();
           if (document.activeElement !== cap) cap.value = n.attrs.caption || '';
           return true;
         },
@@ -211,6 +243,8 @@ async function explainBrokenImage(img: HTMLImageElement, fig: HTMLElement) {
   }
   box.textContent = 'Não foi possível mostrar esta imagem. ' + why;
 }
+
+export const normFloat = (v: unknown): 'left' | 'right' | null => (v === 'left' || v === 'right' ? v : null);
 
 /** Normaliza uma rotação para 0, 90, 180 ou 270. */
 export function normRot(v: unknown): 0 | 90 | 180 | 270 {

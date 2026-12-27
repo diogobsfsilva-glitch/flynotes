@@ -13,7 +13,9 @@ import { Superscript } from '@tiptap/extension-superscript';
 import { Typography } from '@tiptap/extension-typography';
 import { fileUrl, fileIcon } from '../lib/files';
 import { createAudioPlayer } from './audioPlayer';
-import { StyledTable, TableFilter, ResizableTableView } from './tables';
+import { StyledTable, TableFilter, TableFreeze, ResizableTableView } from './tables';
+import { flyBlocks } from './blocks';
+import { SlashCommands, type SlashOptions } from './slash';
 import { DateMention } from './dateMention';
 import { TagSuggest, type TagSuggestOptions } from './tagSuggest';
 import { FindInNote } from './find';
@@ -394,7 +396,7 @@ const cellBg = {
   },
 };
 
-export function buildExtensions(placeholder = 'Comece a escrever…', tagSuggest?: TagSuggestOptions) {
+export function buildExtensions(placeholder = 'Comece a escrever, ou / para inserir…', tagSuggest?: TagSuggestOptions, more: { slash?: SlashOptions; chooseCallout?: (current: string) => Promise<string | null> } = {}) {
   return [
     StarterKit.configure({
       codeBlock: false, // substituído por ResizableCodeBlock
@@ -405,6 +407,9 @@ export function buildExtensions(placeholder = 'Comece a escrever…', tagSuggest
     TaskItem.configure({ nested: true }),
     StyledTable.configure({ resizable: true, View: ResizableTableView as any }),
     TableFilter,
+    TableFreeze,
+    ...flyBlocks(more.chooseCallout),
+    ...(more.slash ? [SlashCommands.configure(more.slash)] : []),
     DateMention,
     ...(tagSuggest ? [TagSuggest.configure(tagSuggest)] : []),
     FindInNote,

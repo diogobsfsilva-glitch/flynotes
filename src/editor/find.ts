@@ -1,4 +1,5 @@
 // Procurar (e substituir) na nota, com realce de todas as ocorrências. Ignora acentos e maiúsculas.
+import { openSectionsAt } from './blocks';
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -98,6 +99,7 @@ function revealCurrent(editor: Editor) {
   const s = findKey.getState(editor.state);
   const m = s?.matches[s.index];
   if (!m) return;
+  openSectionsAt(editor, m.from);
   const tr = editor.state.tr.setSelection(TextSelection.create(editor.state.doc, m.from, m.to)).scrollIntoView();
   editor.view.dispatch(tr);
   requestAnimationFrame(() => {

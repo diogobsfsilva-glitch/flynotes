@@ -4,10 +4,12 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, editedOf, type Note, type Task } from '../lib/db';
 import { addTagsToNotes, byUsage, tagColor } from '../lib/tags';
 import { buildExtensions } from '../editor/extensions';
+import { CALLOUTS, openSections } from '../editor/blocks';
+import type { SlashActions } from '../editor/slash';
 import type { TagSuggestItem } from '../editor/tagSuggest';
 import { Toolbar } from '../editor/Toolbar';
 import { BlockHandle } from '../editor/BlockHandle';
-import { put, patch, saveNoteContent, trashNote, duplicateNote, toggleShortcut, alive, createTask, toggleTask, restoreNote, deleteNoteForever, removeDoc, saveConflictCopy, getOrCreateTag } from '../lib/store';
+import { put, patch, saveNoteContent, trashNote, duplicateNote, toggleShortcut, alive, createTask, toggleTask, restoreNote, deleteNoteForever, removeDoc, saveConflictCopy, getOrCreateTag, getSettings, setSetting } from '../lib/store';
 import { addFile, fileUrl, enhanceScan, downscaleImage } from '../lib/files';
 import { escapeHtml, debounce, relDate, uid, wordCount, download, safeFilename, dateTimeShort, htmlToText, norm } from '../lib/util';
 import { encryptText, decryptText, unlocked } from '../lib/crypto';
@@ -117,6 +119,7 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
     [note.id],
   );
 
+  const slashActions = useRef<SlashActions | null>(null);
   const editor = useEditor({
     extensions: buildExtensions(undefined, {
       items: async (query) => {
@@ -133,6 +136,18 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
         return out;
       },
       onPick: async (name) => { const t = await getOrCreateTag(name); await addTagsToNotes([note.id], [t.id]); toast(`Etiqueta “${t.name}” adicionada à nota`); },
+    }, {
+      slash: {
+        actions: () => slashActions.current!,
+        favourites: async () => (await getSettings()).slashFavourites || [],
+        toggleFavourite: async (id) => {
+          const cur = (await getSettings()).slashFavourites || [];
+          const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+          await setSetting('slashFavourites', next);
+          return next;
+        },
+      },
+      chooseCallout: (cur) => chooseDialog('Caixa de destaque', [...CALLOUTS.map((k) => ({ value: k.kind, label: k.label, icon: k.icon, hint: k.kind === cur ? 'atual' : undefined })), { value: 'remover', label: 'Tirar a caixa (o texto fica)', icon: '✕' }]),
     }),
     content: initialContent ?? '',
     editable: !readOnly,
@@ -310,6 +325,8 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
     },
   };
 
+  slashActions.current = actions;
+
   // Ctrl+F: procurar na nota
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -330,7 +347,11 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
   useEffect(() => {
     const h = route.params.get('h');
     if (!editor || h == null) return;
-    setTimeout(() => (editor.view.dom.querySelectorAll('h1, h2, h3')[Number(h)] as HTMLElement | undefined)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200);
+    setTimeout(() => {
+      const el = editor.view.dom.querySelectorAll('h1, h2, h3')[Number(h)] as HTMLElement | undefined;
+      openSections(el);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 200);
   }, [editor, route.params.get('h')]); // eslint-disable-line
 
   // Pedido de inserção vindo do botão "Criar" no telemóvel (fotografia / voz)

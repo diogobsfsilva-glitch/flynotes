@@ -19,7 +19,7 @@ export function htmlToText(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   doc.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
   doc.querySelectorAll('td,th').forEach((el) => el.append(' '));
-  doc.querySelectorAll('p,div,li,h1,h2,h3,h4,h5,h6,tr,blockquote,pre').forEach((el) => el.append('\n'));
+  doc.querySelectorAll('p,div,li,summary,h1,h2,h3,h4,h5,h6,tr,blockquote,pre').forEach((el) => el.append('\n'));
   return (doc.body.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
 }
 

@@ -284,6 +284,8 @@ export interface Settings {
   pinnedNoteId?: string | null;
   ocr?: boolean;
   userName?: string;
+  /** Comandos «/» marcados com estrela. */
+  slashFavourites?: string[];
   calendars?: CalendarSub[];
   calendarLayers?: { events?: boolean; tasks?: boolean; reminders?: boolean; notes?: boolean };
 }

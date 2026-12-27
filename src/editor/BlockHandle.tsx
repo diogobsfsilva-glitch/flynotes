@@ -49,6 +49,8 @@ export function BlockHandle({ editor }: { editor: Editor }) {
             <button className="menu-item" onClick={turnInto((c) => c.toggleOrderedList())}><span className="bh-h">1.</span> Lista numerada</button>
             <button className="menu-item" onClick={turnInto((c) => c.toggleTaskList())}><Icon name="checkCircle" size={15} /> Lista de verificação</button>
             <button className="menu-item" onClick={turnInto((c) => c.toggleBlockquote())}><Icon name="quote" size={15} /> Citação</button>
+            <button className="menu-item" onClick={turnInto((c) => c.setCallout())}><Icon name="info" size={15} /> Caixa de destaque</button>
+            <button className="menu-item" onClick={turnInto((c) => c.setSection())}><Icon name="chevronRight" size={15} /> Secção que abre e fecha</button>
             <button className="menu-item" onClick={turnInto((c) => c.toggleCodeBlock())}><Icon name="code" size={15} /> Bloco de código</button>
             <div className="menu-div" />
             <button className="menu-item" onClick={run(({ node, pos }) => editor.chain().focus().insertContentAt(pos + node.nodeSize, node.toJSON()).run())}><Icon name="copy" size={15} /> Duplicar bloco</button>
