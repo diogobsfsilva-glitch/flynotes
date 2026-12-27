@@ -18,7 +18,7 @@ A FlyNotes é uma aplicação de notas pessoal, de código aberto e **totalmente
 ## O que faz
 
 - **Notas com editor completo** — títulos, listas, caixas de verificação, tabelas, realce, cores, código, ligações entre notas, datas, modelos prontos a usar. Escreva `/` para inserir qualquer coisa sem ir aos menus: caixas de destaque, secções que abrem e fecham, quebras de página. As tabelas largas podem ter colunas fixas e as imagens podem ter texto à volta.
-- **Anexos dentro da nota** — imagens, PDF, vídeo, gravações de voz e ficheiros, com tamanho ajustável. O texto de PDF e de imagens digitalizadas fica pesquisável. Pode juntar, separar e reordenar as páginas dos PDF sem sair da nota. As listas usam miniaturas leves, para abrirem depressa no telemóvel.
+- **Anexos dentro da nota** — imagens, PDF, vídeo, gravações de voz e ficheiros, com tamanho ajustável. O texto de PDF e de imagens digitalizadas fica pesquisável. Pode juntar, separar, reordenar e rodar as páginas dos PDF sem sair da nota. As listas usam miniaturas leves, para abrirem depressa no telemóvel.
 - **Organização** — cadernos agrupados em stacks, etiquetas com cores e hierarquia (tabela, grupos, filtros e edição em lote), atalhos, notas fixadas, arrastar e largar (também no telemóvel).
 - **Pesquisa** — instantânea, sem acentos, com operadores como `tag:`, `notebook:`, `intitle:`, `todo:`, `created:`.
 - **Tarefas, lembretes e calendário** — com prazos, prioridades, repetição, eventos repetidos (diários, semanais, mensais e anuais), notificações no telemóvel e ligação a calendários Google/Outlook/iCloud (leitura).

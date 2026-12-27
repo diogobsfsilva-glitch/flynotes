@@ -1,7 +1,7 @@
 // Páginas de PDF: contas puras (ordem, intervalos, nomes) usadas pelo editor de páginas. Sem navegador, para se poderem testar.
 
-/** Uma página do resultado: de que documento vem e que página é nele (a partir de 0). */
-export interface PageRef { key: string; doc: number; page: number }
+/** Uma página do resultado: de que documento vem, que página é nele (a partir de 0) e quanto foi rodada para a direita. */
+export interface PageRef { key: string; doc: number; page: number; turn?: number }
 
 /** Leva as páginas escolhidas para antes da posição `to` (posição na lista atual), mantendo a ordem entre elas. */
 export function movePages(list: PageRef[], keys: Set<string>, to: number): PageRef[] {
@@ -16,6 +16,11 @@ export function nudgePages(list: PageRef[], keys: Set<string>, dir: -1 | 1): Pag
   const at = list.map((p, i) => (keys.has(p.key) ? i : -1)).filter((i) => i >= 0);
   if (!at.length) return list;
   return dir < 0 ? movePages(list, keys, Math.max(0, at[0] - 1)) : movePages(list, keys, Math.min(list.length, at[at.length - 1] + 2));
+}
+
+/** Roda as páginas escolhidas 90° para a direita (1) ou para a esquerda (-1). */
+export function turnPages(list: PageRef[], keys: Set<string>, dir: -1 | 1): PageRef[] {
+  return list.map((p) => (keys.has(p.key) ? { ...p, turn: ((p.turn || 0) + dir * 90 + 360) % 360 } : p));
 }
 
 /** «1-3, 5, 8-» -> [[1,2,3],[5],[8,9,…]]. Cada intervalo dá um PDF. Devolve uma mensagem se não se perceber. */

@@ -1,11 +1,11 @@
-// Editor de páginas de PDF: juntar, separar, reordenar e eliminar páginas de um PDF anexado a uma nota.
+// Editor de páginas de PDF: juntar, separar, reordenar, rodar e eliminar páginas de um PDF anexado a uma nota.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { db, type FileMeta } from '../lib/db';
 import { fileUrl } from '../lib/files';
 import { alive } from '../lib/store';
 import { formatBytes, norm } from '../lib/util';
-import { movePages, nudgePages, parseRanges, partName, type PageRef } from '../lib/pdfPages';
+import { movePages, nudgePages, parseRanges, partName, turnPages, type PageRef } from '../lib/pdfPages';
 import { buildPdf, losesPassword, openSource, pageThumb, type SourceDoc } from '../lib/pdfEdit';
 import { Icon, Menu, Modal, askText, confirmDialog, toast } from '../ui';
 
@@ -102,6 +102,7 @@ function PdfPages({ first, target, out, close }: { first: SourceDoc; target: Pdf
       else if (mod && e.key.toLowerCase() === 'y') act(s.redo);
       else if (mod && e.key.toLowerCase() === 'a') act(() => setSel(new Set(s.pages.map((p) => p.key))));
       else if ((e.key === 'Delete' || e.key === 'Backspace') && s.sel.size) act(() => removeSel());
+      else if (!mod && !e.altKey && e.key.toLowerCase() === 'r' && s.sel.size) act(() => s.change(turnPages(s.pages, s.sel, e.shiftKey ? -1 : 1)));
       else if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && s.sel.size) act(() => s.change(nudgePages(s.pages, s.sel, e.key === 'ArrowLeft' ? -1 : 1)));
       else if (e.key === 'Tab' && box.current) {
         const items = Array.from(box.current.querySelectorAll<HTMLElement>('button:not([disabled])')).filter((x) => x.offsetParent);
@@ -132,8 +133,8 @@ function PdfPages({ first, target, out, close }: { first: SourceDoc; target: Pdf
     running.current = true;
     for (let k = queue.current.pop(); k; k = queue.current.pop()) { // as últimas pedidas são as que estão à vista
       if (thumbs.current.has(k)) continue;
-      const [d, p] = k.split(':').map(Number);
-      const t = await pageThumb(docs.current[d], p, 320).catch(() => null);
+      const [d, p, turn] = k.split(':').map(Number);
+      const t = await pageThumb(docs.current[d], p, turn, 320).catch(() => null);
       if (!box.current) { if (t) URL.revokeObjectURL(t.url); break; }
       thumbs.current.set(k, t);
       paint((x) => x + 1);
@@ -347,10 +348,11 @@ function PdfPages({ first, target, out, close }: { first: SourceDoc; target: Pdf
       {first.signed && <p className="pp-note">Este PDF tem uma assinatura digital. Se guardar alterações, a assinatura deixa de ser válida; o original continua em Ficheiros.</p>}
       <div className={'pp-grid' + (dragging ? ' dragging' : '')} ref={grid}>
         {pages.map((p, i) => {
-          const t = thumbs.current.get(`${p.doc}:${p.page}`);
+          const src = `${p.doc}:${p.page}:${p.turn || 0}`;
+          const t = thumbs.current.get(src);
           const on = sel.has(p.key);
           return (
-            <button key={p.key} type="button" data-key={p.key} data-src={`${p.doc}:${p.page}`} aria-pressed={on} aria-label={`Página ${i + 1}`}
+            <button key={p.key} type="button" data-key={p.key} data-src={src} aria-pressed={on} aria-label={`Página ${i + 1}`}
               className={'pp-tile' + (on ? ' on' : '') + (drop === i ? ' before' : '') + (drop === pages.length && i === pages.length - 1 ? ' after' : '')}
               onClick={(e) => click(p, e.shiftKey)}>
               <span className="pp-paper">{t ? <img src={t.url} alt="" draggable={false} /> : <i className="pp-wait">{t === null ? 'Sem pré-visualização' : ''}</i>}</span>
@@ -367,7 +369,9 @@ function PdfPages({ first, target, out, close }: { first: SourceDoc; target: Pdf
           <button className="btn small" onClick={() => change(nudgePages(pages, sel, -1))} disabled={!!busy || numbers(chosen)[0] === 1 && chosen.length === numbers(chosen)[chosen.length - 1]} aria-label="Mover para trás" title="Mover para trás (Alt+←)"><Icon name="chevronLeft" size={16} /></button>
           <button className="btn small" onClick={() => change(nudgePages(pages, sel, 1))} disabled={!!busy || pages.length - chosen.length === numbers(chosen)[0] - 1} aria-label="Mover para a frente" title="Mover para a frente (Alt+→)"><Icon name="chevronRight" size={16} /></button>
           <button className="btn small" onClick={moveTo} disabled={!!busy || chosen.length === pages.length} title="Mover para uma posição">Mover…</button>
-          <button className="btn small danger-text" onClick={removeSel} disabled={!!busy || chosen.length === pages.length}><Icon name="trash" size={14} /> Eliminar</button>
+          <button className="btn small" onClick={() => change(turnPages(pages, sel, -1))} disabled={!!busy} aria-label="Rodar para a esquerda" title="Rodar para a esquerda (Shift+R)"><Icon name="rotateLeft" size={15} /></button>
+          <button className="btn small" onClick={() => change(turnPages(pages, sel, 1))} disabled={!!busy} aria-label="Rodar para a direita" title="Rodar para a direita (R)"><Icon name="rotateRight" size={15} /></button>
+          <button className="btn small danger-text" onClick={removeSel} disabled={!!busy || chosen.length === pages.length} aria-label="Eliminar páginas escolhidas" title="Eliminar (Del)"><Icon name="trash" size={15} /> <span className="pp-word">Eliminar</span></button>
         </> : <span className="muted">Toque nas páginas para as escolher. Arraste-as para mudar a ordem.</span>}
       </footer>
       {picking && <PickPdf target={target} onClose={() => setPicking(false)} onPick={join} />}

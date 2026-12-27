@@ -56,6 +56,8 @@ const P: Record<string, string> = {
   scan: 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10',
   location: 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   maximize: 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3',
+  rotateRight: 'M21 3v6h-6M21 9a9 9 0 1 0 .5 6',
+  rotateLeft: 'M3 3v6h6M3 9a9 9 0 1 1-.5 6',
   undo: 'M3 7v6h6M21 17a9 9 0 0 0-15-6.7L3 13',
   redo: 'M21 7v6h-6M3 17a9 9 0 0 1 15-6.7L21 13',
   table: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',

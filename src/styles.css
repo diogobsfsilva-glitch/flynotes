@@ -1190,5 +1190,6 @@ body:has(.pp) .toasts { bottom: calc(72px + var(--safe-b)); }
   .pp-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; padding: 4px 12px 20px; }
   .pp-tools { padding: 8px 12px; } .pp-bar { padding-left: 10px; padding-right: 10px; }
   .pp-tools .btn, .pp-foot .btn { min-height: 38px; padding-left: 9px; padding-right: 9px; }
+  .pp-word { display: none; }
   .pp-tools, .pp-foot { gap: 6px; } .pp-foot > span { margin-right: 2px; } .pp-foot { padding-left: 12px; padding-right: 8px; }
 }

@@ -194,7 +194,7 @@ export const FileAttachment = Node.create<{ noteId?: string }>({
         const ed = document.createElement('button');
         ed.type = 'button';
         ed.className = 'file-card-edit';
-        ed.title = 'Juntar, separar ou reordenar páginas';
+        ed.title = 'Juntar, separar, reordenar ou rodar páginas';
         ed.textContent = 'Editar';
         ed.setAttribute('aria-label', `Editar as páginas de ${name}`);
         ed.onclick = async (e) => {

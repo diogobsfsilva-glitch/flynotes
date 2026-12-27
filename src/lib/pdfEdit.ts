@@ -2,6 +2,7 @@
 // copia as páginas tal como estão (texto, ligações, formulários), sem as converter em imagens.
 import { pdfjs } from './pdfText';
 import { pagePlan, type PageRef } from './pdfPages';
+import { setRotations } from './pdfRotate';
 import { askText } from '../ui';
 
 export interface SourceDoc { name: string; bytes: Uint8Array; proxy: any; task: any; pages: number; password?: string; signed: boolean }
@@ -33,10 +34,11 @@ export async function openSource(name: string, bytes: Uint8Array): Promise<Sourc
 }
 
 /** Miniatura de uma página, como imagem leve (os canvas gastam muita memória no telemóvel). */
-export async function pageThumb(doc: SourceDoc, page: number, box: number): Promise<{ url: string; ratio: number }> {
+export async function pageThumb(doc: SourceDoc, page: number, turn: number, box: number): Promise<{ url: string; ratio: number }> {
   const p = await doc.proxy.getPage(page + 1);
-  const base = p.getViewport({ scale: 1 });
-  const vp = p.getViewport({ scale: box / Math.max(base.width, base.height) });
+  const rotation = (p.rotate + turn) % 360;
+  const base = p.getViewport({ scale: 1, rotation });
+  const vp = p.getViewport({ rotation, scale: box / Math.max(base.width, base.height) });
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(vp.width));
   canvas.height = Math.max(1, Math.round(vp.height));
@@ -54,6 +56,11 @@ export const losesPassword = (docs: SourceDoc[], list: PageRef[]) => {
   return used.length > 1 && used.some((d) => docs[d].password);
 };
 
+async function reopen(bytes: Uint8Array, password: string | undefined, fn: (doc: any) => Promise<void>) {
+  const task = (await pdfjs()).getDocument({ data: bytes.slice(), password, isEvalSupported: false });
+  try { await fn(await task.promise); } finally { await task.destroy().catch(() => {}); }
+}
+
 /** Cria um PDF com estas páginas e confirma que ficou inteiro antes de o devolver. */
 export async function buildPdf(docs: SourceDoc[], list: PageRef[]): Promise<Blob> {
   if (!list.length) throw pdfError('O PDF ficaria sem páginas.');
@@ -62,14 +69,23 @@ export async function buildPdf(docs: SourceDoc[], list: PageRef[]): Promise<Blob
   const infos = plan.map(({ doc, includePages, pageIndices }) => (doc === plan[0].doc
     ? { document: null, includePages, pageIndices }
     : { document: docs[doc].bytes.slice(), password: docs[doc].password, includePages, pageIndices }));
-  const out: Uint8Array<ArrayBuffer> | null = await main.proxy.extractPages(infos).catch(() => null);
+  let out: Uint8Array<ArrayBuffer> | null = await main.proxy.extractPages(infos).catch(() => null);
   const failed = pdfError('Não foi possível criar o PDF com estas páginas. O original não foi alterado.');
   if (!out) throw failed;
   // O motor salta em silêncio o que não consegue copiar: conta as páginas antes de guardar
-  const lib = await pdfjs();
-  const check = lib.getDocument({ data: out.slice(), password: main.password, isEvalSupported: false });
-  try {
-    if ((await check.promise).numPages !== list.length) throw failed;
-  } catch { throw failed; } finally { await check.destroy().catch(() => {}); }
+  const turned = list.flatMap((p, i) => (p.turn ? [{ at: i + 1, turn: p.turn }] : []));
+  const angles = new Map<number, number>(); // número do objeto da página -> rotação final
+  await reopen(out, main.password, async (doc) => {
+    if (doc.numPages !== list.length) throw failed;
+    for (const { at, turn } of turned) { const p = await doc.getPage(at); angles.set(p.ref.num, (p.rotate + turn) % 360); }
+  }).catch(() => { throw failed; });
+  if (turned.length) {
+    try {
+      out = await setRotations(out, angles);
+      await reopen(out, main.password, async (doc) => {
+        for (const { at } of turned) { const p = await doc.getPage(at); if (p.rotate !== angles.get(p.ref.num)) throw failed; }
+      });
+    } catch (e) { console.warn('[pdf] rodar', e); throw pdfError('Não foi possível rodar estas páginas. O original não foi alterado.'); }
+  }
   return new Blob([out], { type: 'application/pdf' });
 }

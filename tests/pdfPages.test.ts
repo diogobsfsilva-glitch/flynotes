@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { movePages, nudgePages, pagePlan, parseRanges, partName, rangesLabel, type PageRef } from '../src/lib/pdfPages.js';
+import { movePages, nudgePages, pagePlan, parseRanges, partName, rangesLabel, turnPages, type PageRef } from '../src/lib/pdfPages.js';
 
 const L = (s: string): PageRef[] => s.split('').map((k, page) => ({ key: k, doc: 0, page }));
 const S = (l: PageRef[]) => l.map((p) => p.key).join('');
@@ -13,6 +13,14 @@ test('mover páginas mantém a ordem e não perde nenhuma', () => {
   assert.equal(S(nudgePages(L('abcde'), new Set(['c']), 1)), 'abdce');
   assert.equal(S(nudgePages(L('abcde'), new Set(['a']), -1)), 'abcde');
   assert.equal(S(nudgePages(L('abcde'), new Set(['e']), 1)), 'abcde');
+});
+
+test('rodar dá a volta e só mexe nas escolhidas', () => {
+  let l = L('ab');
+  l = turnPages(l, new Set(['a']), -1);
+  assert.deepEqual(l.map((p) => p.turn || 0), [270, 0]);
+  l = turnPages(l, new Set(['a', 'b']), 1);
+  assert.deepEqual(l.map((p) => p.turn || 0), [0, 90]);
 });
 
 test('intervalos', () => {
