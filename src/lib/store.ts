@@ -3,14 +3,14 @@ import { db, editedOf, type Note, type Notebook, type Tag, type Task, type SyncT
 import { uid, htmlToText, todoState, startOfDay } from './util';
 import { scheduleSync, syncNow } from './sync';
 
-export async function put<T extends Base>(table: SyncTable, obj: T): Promise<T> {
+export async function put<T extends Base>(table: SyncTable, obj: T, opts: { keepDate?: boolean } = {}): Promise<T> {
   // Nunca anterior à versão em que se baseia: protege contra relógios atrasados noutros dispositivos.
   const row = { ...obj, updatedAt: Math.max(Date.now(), (obj.updatedAt || 0) + 1), dirty: 1 as const };
   if (table === 'notes') {
     // Etiquetar, mover ou fixar não conta como edição: a data «Atualizada» só muda com o título ou o conteúdo
     const n = row as unknown as Note;
     const cur = await db.notes.get(n.id);
-    if (cur && !cur.deleted) n.editedAt = cur.title === n.title && cur.content === n.content && cur.locked?.data === n.locked?.data ? editedOf(cur) : n.updatedAt;
+    if (cur && !cur.deleted) n.editedAt = opts.keepDate || (cur.title === n.title && cur.content === n.content && cur.locked?.data === n.locked?.data) ? editedOf(cur) : n.updatedAt;
   }
   await (db[table] as any).put(row);
   scheduleSync();

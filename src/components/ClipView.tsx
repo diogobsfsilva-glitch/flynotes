@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import type { Route } from '../lib/router';
 import { navigate } from '../lib/router';
 import { createNote } from '../lib/store';
-import { escapeHtml } from '../lib/util';
+import { escapeHtml, uid } from '../lib/util';
+import { externalImages, replaceImages, saveImages } from '../lib/webImages';
 import { Icon, toast } from '../ui';
 import { pickNotebook } from './pickers';
 
@@ -48,15 +49,30 @@ export function ClipView({ route }: { route: Route }) {
     }
   }
 
+  const [saving, setSaving] = useState('');
   const save = async () => {
+    if (saving) return;
+    setSaving('A guardar…');
+    try { await saveNote(); } catch (e: any) { toast(e?.message || 'Não foi possível guardar a nota'); } finally { setSaving(''); }
+  };
+  const saveNote = async () => {
     const u = normalize(url);
     const title = preview?.title || route.params.get('title') || u;
     let content = '';
     const header = `<p><a href="${escapeHtml(u)}">${escapeHtml(u)}</a></p>`;
     if (mode === 'bookmark') content = header + (preview?.excerpt ? `<blockquote><p>${escapeHtml(preview.excerpt)}</p></blockquote>` : '');
     else content = header + '<hr>' + (preview?.content || '');
-    const n = await createNote({ title, content, sourceUrl: u, notebookId });
-    toast('Página guardada');
+    // As imagens ficam guardadas com a nota; as que falharem ou demorarem mostram-se a partir do site
+    const id = uid();
+    const total = externalImages(content).length;
+    let left = total;
+    if (total) {
+      const map = await saveImages({ noteId: id, html: content, page: u, until: Date.now() + 40000, onProgress: (d, t) => setSaving(`A guardar imagens… ${d} de ${t}`) }).catch(() => new Map<string, string>());
+      content = replaceImages(content, map);
+      left = externalImages(content).length;
+    }
+    const n = await createNote({ id, title, content, sourceUrl: u, notebookId });
+    toast(left ? `Página guardada. ${left === 1 ? '1 imagem continua' : `${left} imagens continuam`} no site de origem.` : 'Página guardada');
     navigate('notes', n.id);
   };
 
@@ -79,7 +95,7 @@ export function ClipView({ route }: { route: Route }) {
           <div className="row gap">
             <h2 className="flex-1">{preview.title}</h2>
             <button className="btn" onClick={async () => setNotebookId((await pickNotebook('Guardar em')) || undefined)}><Icon name="book" size={15} /> Caderno</button>
-            <button className="btn primary" onClick={save}><Icon name="download" size={15} /> Guardar no FlyNotes</button>
+            <button className="btn primary" onClick={save} disabled={!!saving}><Icon name="download" size={15} /> {saving || 'Guardar no FlyNotes'}</button>
           </div>
           <div className="prose clip-body" dangerouslySetInnerHTML={{ __html: mode === 'bookmark' ? `<p>${escapeHtml(preview.excerpt)}</p>` : sanitize(preview.content) }} />
         </div>

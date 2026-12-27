@@ -207,7 +207,7 @@ export async function deleteFile(id: string) {
 const thumbKey = (id: string) => `thumbs/${safeId(id)}`;
 const MAX_THUMB = 400 * 1024;
 /** Tipo da imagem pelos primeiros bytes; '' se não for um dos formatos aceites. */
-function imageType(b: Uint8Array): string {
+export function imageType(b: Uint8Array): string {
   const s = String.fromCharCode(...b.subarray(0, 12));
   if (s.startsWith('\xff\xd8\xff')) return 'image/jpeg';
   if (s.startsWith('\x89PNG')) return 'image/png';

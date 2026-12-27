@@ -258,12 +258,23 @@ export function PdfIndexButton() {
 export function AttachmentsSection() {
   const [busy, setBusy] = useState<string | null>(null);
   const [rep, setRep] = useState<AttachmentReport | null>(null);
+  const [web, setWeb] = useState<{ notes: number; images: number; lost: number } | null>(null);
   const [thumbs, setThumbs] = useState<{ total: number; missing: string[] } | null>(null);
   const [err, setErr] = useState('');
   const run = async () => {
     setBusy('A verificar…'); setErr(''); setRep(null);
-    try { setRep(await checkAttachments((d, t) => setBusy(`A verificar… ${d} de ${t}`))); setThumbs(await import('../lib/thumbs').then((m) => m.thumbStatus()).catch(() => null)); }
+    try { setRep(await checkAttachments((d, t) => setBusy(`A verificar… ${d} de ${t}`))); setWeb(await import('../lib/webImages').then((m) => m.webImageStatus()).catch(() => null)); setThumbs(await import('../lib/thumbs').then((m) => m.thumbStatus()).catch(() => null)); }
     catch (e: any) { setErr(e?.message || String(e)); }
+    finally { setBusy(null); }
+  };
+  const keepWeb = async () => {
+    setBusy('A guardar imagens…'); setErr('');
+    try {
+      const { keepClippedImages, webImageStatus } = await import('../lib/webImages');
+      const n = await keepClippedImages({ retry: true, onProgress: (i, t, s) => setBusy(`A guardar imagens… nota ${i} de ${t} (${s} guardadas)`) });
+      toast(n < 0 ? 'As imagens já estão a ser guardadas em segundo plano.' : n === 1 ? '1 imagem guardada.' : `${n} imagens guardadas.`);
+      setWeb(await webImageStatus());
+    } catch (e: any) { setErr(e?.message || String(e)); }
     finally { setBusy(null); }
   };
   const migrate = async () => {
@@ -316,6 +327,10 @@ export function AttachmentsSection() {
             </>
           )}
           {thumbs && thumbs.total > 0 && <p className="muted">Miniaturas das listas: {thumbs.total - thumbs.missing.length} de {thumbs.total} imagens.{thumbs.missing.length > 0 ? ' As que faltam são criadas sozinhas com a FlyNotes aberta no computador.' : ''}</p>}
+          {web && web.images > 0 && (
+            <p>🌐 Páginas recortadas: {web.images === 1 ? '1 imagem ainda está' : `${web.images} imagens ainda estão`} só no site de origem{web.lost > 0 ? (web.lost === 1 ? '; 1 já não existe ou o site não a deixa copiar' : `; ${web.lost} já não existem ou o site não as deixa copiar`) : ''}.{' '}
+              <button className="link-btn" disabled={!!busy} onClick={keepWeb}>{web.lost === web.images ? 'Tentar de novo' : 'Guardar agora'}</button></p>
+          )}
           {rep.pendingHere > 0 && <p className="muted">Neste dispositivo há {rep.pendingHere} anexos à espera de envio.{rep.lastError ? ` Último erro: ${rep.lastError}` : ''}</p>}
         </div>
       )}

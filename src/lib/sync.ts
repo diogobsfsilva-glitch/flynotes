@@ -285,7 +285,7 @@ export async function pendingChanges(): Promise<number> {
 export async function resetLocalData() {
   await db.delete();
   await caches.delete('flynotes-files').catch(() => {});
-  try { for (const k of Object.keys(localStorage)) if (/^fn:(cal:|tabs$|notified$|thumbskip$)/.test(k)) localStorage.removeItem(k); } catch { /* sem armazenamento */ }
+  try { for (const k of Object.keys(localStorage)) if (/^fn:(cal:|tabs$|notified$|thumbskip$|webimg$)/.test(k)) localStorage.removeItem(k); } catch { /* sem armazenamento */ }
   location.reload();
 }
 
