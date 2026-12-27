@@ -11,21 +11,21 @@ import { blobEnabled, storageMode, presignUpload, migrateBatch, compareStores, r
 export async function GET(req: Request) {
   // ?health=1: estado do armazenamento, sem sessão (não revela dados nem chaves)
   if (new URL(req.url).searchParams.get('health')) return json({ mode: storageMode(), r2: await r2Health() });
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   return json({ mode: storageMode(), enabled: blobEnabled() });
 }
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (body?.action === 'presign') {
-    if (!isAuthed(req)) return unauthorized();
+    if (!(await isAuthed(req))) return unauthorized();
     if (storageMode() !== 'r2') return json({ error: 'R2 não configurado' }, { status: 501 });
     const id = String(body.id || '');
     if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) return json({ error: 'id inválido' }, { status: 400 });
     return json({ url: await presignUpload(id, String(body.type || 'application/octet-stream').slice(0, 200)) });
   }
   if (body?.action === 'compare') {
-    if (!isAuthed(req)) return unauthorized();
+    if (!(await isAuthed(req))) return unauthorized();
     try {
       const r = await compareStores();
       console.log('[compare]', JSON.stringify(r));
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     }
   }
   if (body?.action === 'migrate') {
-    if (!isAuthed(req)) return unauthorized();
+    if (!(await isAuthed(req))) return unauthorized();
     try {
       const r = await migrateBatch(typeof body.cursor === 'string' ? body.cursor : undefined);
       console.log('[migrate] lote:', JSON.stringify(r));
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   if (!blobEnabled()) return json({ error: 'blob indisponível' }, { status: 501 });
   const { handleUpload } = await import('@vercel/blob/client');
   // O pedido de token exige sessão; o callback de conclusão vem da Vercel e é validado pela biblioteca.
-  if (body?.type === 'blob.generate-client-token' && !isAuthed(req)) return unauthorized();
+  if (body?.type === 'blob.generate-client-token' && !(await isAuthed(req))) return unauthorized();
   try {
     const result = await handleUpload({
       body,

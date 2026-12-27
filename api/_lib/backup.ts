@@ -63,7 +63,7 @@ export async function restoreBackup(name: string) {
       `insert into docs (id, type, data, updated_at, deleted, rev)
        select t.id, t.type, t.data, $4, false, nextval('doc_rev') from unnest($1::text[], $2::text[], $3::jsonb[]) as t(id, type, data) where ${WRITE_LOCK}
        on conflict (id) do update set type = excluded.type, data = excluded.data, updated_at = excluded.updated_at, deleted = false, rev = nextval('doc_rev')`,
-      [chunk.map((d) => d.id), chunk.map((d) => d.type), chunk.map((d) => JSON.stringify(d.data)), now],
+      [chunk.map((d) => d.id), chunk.map((d) => d.type), chunk.map((d) => JSON.stringify(d.type === 'note' ? { ...d.data, editedAt: d.data?.editedAt || d.updatedAt } : d.data)), now],
     ]);
   }
   const ids = docs.map((d) => d.id);

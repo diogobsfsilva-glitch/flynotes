@@ -26,26 +26,27 @@ export async function addFile(blob: Blob, name: string, noteId?: string | null):
     updatedAt: 0,
   });
   scheduleSync(300);
-  if (mime.startsWith('image/')) runOcrLater(id, blob);
-  if (mime === 'application/pdf') setTimeout(() => import('./pdfText').then((m) => m.indexPdf(id, blob)).catch((e) => console.warn('PDF', e)), 800);
+  if (mime.startsWith('image/')) enqueue(() => runOcr(id));
+  if (mime === 'application/pdf') enqueue(() => import('./pdfText').then((m) => m.indexPdf(id)));
   return meta;
 }
 
-async function runOcrLater(id: string, blob: Blob) {
+// Leitura de texto em imagens e PDF, um ficheiro de cada vez: uma importação com centenas de anexos não esgota a memória
+let queue: Promise<unknown> = new Promise((r) => setTimeout(r, 500));
+function enqueue(job: () => Promise<unknown>) {
+  queue = queue.then(() => job()).catch((e) => console.warn('Leitura de texto', e)).then(() => new Promise((r) => setTimeout(r, 50)));
+}
+
+async function runOcr(id: string) {
   const s = await getSettings();
   if (s.ocr === false) return;
-  setTimeout(async () => {
-    try {
       const { ocrImage } = await import('./ocr');
+      const blob = (await db.uploads.get(id))?.blob || (await (await fetch(fileUrl(id))).blob());
       const text = await ocrImage(blob);
       if (text.trim()) {
         const cur = await db.files.get(id);
         if (cur) await put('files', { ...cur, ocrText: text.trim().slice(0, 20000) });
       }
-    } catch (e) {
-      console.warn('OCR falhou', e);
-    }
-  }, 500);
 }
 
 export function guessMime(name: string): string {

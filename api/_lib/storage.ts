@@ -82,7 +82,12 @@ async function r2List(prefix: string): Promise<{ pathname: string; size: number;
 const decodeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
 /** Testa as chaves e o bucket do R2 sem ler nem escrever dados: pede um objeto que não existe. */
+let lastHealth = { text: '', at: 0 };
 export async function r2Health(): Promise<string> {
+  if (Date.now() - lastHealth.at > 60000) lastHealth = { text: await checkR2(), at: Date.now() };
+  return lastHealth.text;
+}
+async function checkR2(): Promise<string> {
   if (!r2Enabled()) return 'não configurado';
   try {
     const r = await r2Fetch('_health/' + Date.now(), { method: 'HEAD' });

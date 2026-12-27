@@ -60,13 +60,14 @@ async function runOnce() {
     await setMeta('lastSyncAt', Date.now());
   } catch (e: any) {
     if (e?.status === 401) setStatus('unauthorized');
-    else if (!navigator.onLine || e instanceof TypeError) setStatus('offline');
+    else if (!navigator.onLine || e instanceof TypeError || e?.name === 'TimeoutError') setStatus('offline');
     else setStatus('error', String(e?.message || e));
   }
 }
 
 async function api(path: string, init?: RequestInit) {
-  const r = await fetch(path, { credentials: 'same-origin', ...init });
+  // Sem limite de tempo, uma ligação que morre a meio deixava a sincronização parada para sempre
+  const r = await fetch(path, { credentials: 'same-origin', signal: AbortSignal.timeout(90000), ...init });
   if (!r.ok) {
     const err: any = new Error((await r.text().catch(() => '')) || r.statusText);
     err.status = r.status;
@@ -169,7 +170,7 @@ async function applyRemote(docs: any[]) {
         } else if (d.deleted) {
           // Apagado noutro dispositivo enquanto havia edições locais: guarda-as numa cópia antes de apagar
           if (table === 'notes' && (local.content || local.title)) await conflictCopy(local);
-        } else if (table === 'notes' && (local.content !== (d.data.content || '') || local.title !== (d.data.title || ''))) {
+        } else if (table === 'notes' && (local.content !== (d.data.content || '') || local.title !== (d.data.title || '') || local.locked?.data !== (d.data.locked?.data ?? undefined))) {
           // Conflito: a mesma nota foi alterada aqui e noutro dispositivo
           const remoteWins = d.updatedAt > local.updatedAt;
           await conflictCopy(remoteWins ? local : { ...d.data, id: d.id, updatedAt: d.updatedAt });
@@ -275,8 +276,16 @@ async function uploadBlob(id: string, blob: Blob, mime: string) {
   });
 }
 
+/** Alterações e anexos deste dispositivo que ainda não chegaram ao servidor. */
+export async function pendingChanges(): Promise<number> {
+  const counts = await Promise.all((Object.keys(TABLE_TYPES) as SyncTable[]).map((t) => (db[t] as any).where('dirty').equals(1).count()));
+  return (await db.uploads.count()) + counts.reduce((a: number, b: number) => a + b, 0);
+}
+/** Apaga deste dispositivo as notas, os anexos guardados e o que identifica o conteúdo (as preferências de aspeto ficam). */
 export async function resetLocalData() {
   await db.delete();
+  await caches.delete('flynotes-files').catch(() => {});
+  try { for (const k of Object.keys(localStorage)) if (/^fn:(cal:|tabs$|notified$)/.test(k)) localStorage.removeItem(k); } catch { /* sem armazenamento */ }
   location.reload();
 }
 

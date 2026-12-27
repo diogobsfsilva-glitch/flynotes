@@ -4,7 +4,7 @@ import { pullSince, pushDocs, stats, type DocIn } from './_lib/db.js';
 const TYPES = new Set(['note', 'notebook', 'tag', 'task', 'file', 'search', 'template', 'version', 'kv', 'event']);
 
 export async function GET(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const url = new URL(req.url);
   if (url.searchParams.get('stats')) return json({ stats: await stats() });
   const since = Number(url.searchParams.get('since') || 0) || 0;
@@ -12,7 +12,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const body = await req.json().catch(() => null);
   const docs: DocIn[] = Array.isArray(body?.docs) ? body.docs : [];
   const valid = docs.filter(

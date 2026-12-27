@@ -49,5 +49,6 @@ export async function DELETE() {
 }
 
 export async function GET(req: Request) {
-  return json({ authed: isAuthed(req) }, { status: isAuthed(req) ? 200 : 401 });
+  const ok = await isAuthed(req);
+  return json({ authed: ok }, { status: ok ? 200 : 401 });
 }

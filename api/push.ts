@@ -3,12 +3,12 @@ import { isAuthed, json, unauthorized } from './_lib/auth.js';
 import { saveSubscription, removeSubscription, sendToAll } from './_lib/push.js';
 
 export async function GET(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   return json({ publicKey: process.env.VAPID_PUBLIC_KEY || null });
 }
 
 export async function POST(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const body = await req.json().catch(() => ({}));
   try {
     if (body.action === 'subscribe' && body.subscription?.endpoint) { await saveSubscription(body.subscription); return json({ ok: true }); }

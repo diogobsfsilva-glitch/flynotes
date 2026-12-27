@@ -6,7 +6,7 @@ import { saveFile, readFile, deleteFile, fileStatus } from './_lib/storage.js';
 // DELETE /api/file?id=... -> apaga o anexo
 // GET /api/file?check=id1,id2,... -> { missing: [...], inBlob: [...], unknown: [...] } (diagnóstico: anexos que não estão no servidor)
 export async function GET(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const url = new URL(req.url);
   const check = url.searchParams.get('check');
   if (check !== null) {
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
 }
 
 export async function PUT(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const id = new URL(req.url).searchParams.get('id') || '';
   const type = req.headers.get('content-type') || 'application/octet-stream';
   const buf = await req.arrayBuffer();
@@ -46,7 +46,7 @@ export async function PUT(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const id = new URL(req.url).searchParams.get('id') || '';
   await deleteFile(id).catch(() => {});
   return json({ ok: true });

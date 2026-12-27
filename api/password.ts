@@ -1,13 +1,17 @@
 // Alterar a password de acesso (utilizador com sessão iniciada).
-import { isAuthed, json, unauthorized, verifyPassword, storePassword, clientIp } from './_lib/auth.js';
+import { isAuthed, json, unauthorized, verifyPassword, storePassword, clientIp, revokeOtherSessions, sessionCookie } from './_lib/auth.js';
 import { db } from './_lib/db.js';
 
 const WINDOW = 15 * 60 * 1000;
 const MAX_TRIES = 5;
 
 export async function POST(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const body = await req.json().catch(() => ({}));
+  if (body?.action === 'revoke') {
+    await revokeOtherSessions();
+    return json({ ok: true }, { headers: { 'set-cookie': sessionCookie() } }); // este dispositivo continua ligado
+  }
   const current = String(body?.current || '');
   const next = String(body?.next || '');
   if (next.length < 10) return json({ error: 'A nova password deve ter pelo menos 10 caracteres.' }, { status: 400 });
@@ -29,5 +33,7 @@ export async function POST(req: Request) {
   }
   await storePassword(next);
   await q(`delete from login_fails where ip = $1`, [key]);
-  return json({ ok: true });
+  if (!body?.revokeOthers) return json({ ok: true });
+  await revokeOtherSessions();
+  return json({ ok: true }, { headers: { 'set-cookie': sessionCookie() } });
 }

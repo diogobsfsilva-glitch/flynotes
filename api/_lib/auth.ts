@@ -65,7 +65,20 @@ export function clearCookie(): string {
   return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
-export function isAuthed(req: Request): boolean {
+// Sessões iniciadas antes deste momento deixam de valer («terminar a sessão nos outros dispositivos»).
+// Guardado em memória 30 segundos para não ir à base de dados em cada pedido.
+let validAfter = { value: 0, at: 0 };
+async function sessionsValidAfter(): Promise<number> {
+  if (Date.now() - validAfter.at > 30000) validAfter = { value: Number(await getMetaValue<number>('sessions_valid_after', 0)) || 0, at: Date.now() };
+  return validAfter.value;
+}
+export async function revokeOtherSessions() {
+  const value = Date.now();
+  await setMetaValue('sessions_valid_after', value);
+  validAfter = { value, at: Date.now() };
+}
+
+export async function isAuthed(req: Request): Promise<boolean> {
   const cookie = req.headers.get('cookie') || '';
   const m = cookie.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
   if (!m) return false;
@@ -75,12 +88,10 @@ export function isAuthed(req: Request): boolean {
   if (expected.length !== sig.length) return false;
   if (!timingSafeEqual(Buffer.from(expected), Buffer.from(sig))) return false;
   // Sessões expiram também no servidor (não só no cookie)
-  try {
-    const { iat } = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    return typeof iat === 'number' && Date.now() - iat < MAX_AGE * 1000;
-  } catch {
-    return false;
-  }
+  let iat: unknown;
+  try { iat = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')).iat; } catch { return false; }
+  if (typeof iat !== 'number' || Date.now() - iat >= MAX_AGE * 1000) return false;
+  return iat >= (await sessionsValidAfter());
 }
 
 export function json(data: unknown, init: ResponseInit = {}): Response {

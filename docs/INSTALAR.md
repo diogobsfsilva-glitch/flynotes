@@ -26,7 +26,7 @@ A FlyNotes é para **uma pessoa**: cada utilizador cria a sua própria instalaç
 - **Opção A — Na nuvem.** A aplicação fica num endereço na internet só seu. Funciona no computador e no telemóvel, em qualquer lugar, e pode ser instalada como app. É gratuita dentro dos planos gratuitos da Vercel (alojamento) e da Neon (base de dados), que chegam largamente para uso pessoal. **É a opção recomendada.**
 - **Opção B — Só no computador.** Descarrega um instalador para Windows ou Mac e a FlyNotes funciona como qualquer outro programa, com os dados guardados nesse computador. É a forma mais rápida de começar, e serve para quem não quer nada na internet. O telemóvel só consegue aceder quando está na mesma rede Wi-Fi e o computador está ligado, e sem as funções de app (instalação, offline, notificações).
 
-Pode começar pela opção B e passar mais tarde para a A: exporte as notas (menu **Ficheiro → Exportar todas as notas (.enex)**) e importe-as na nova instalação.
+Pode começar pela opção B e passar mais tarde para a A: exporte as notas (menu **Ficheiro → Exportar todas as notas (.zip)**) , extraia o ZIP e importe na nova instalação os ficheiros `.enex` que lá estão (um por caderno).
 
 ---
 
@@ -277,7 +277,7 @@ Em ambos os casos, na aplicação já aberta recarregue a página **duas vezes**
 
 - **Opção A:** todos os dias de manhã é feita uma cópia automática das notas, cadernos, tarefas e eventos; ficam guardadas as 30 mais recentes. Veja e restaure em **Definições → Cópias de segurança**.
 - **Opção B:** copie regularmente a pasta `.data` para outro disco.
-- **Em qualquer caso:** **Ficheiro → Exportar todas as notas (.enex)** cria um ficheiro com tudo, incluindo anexos, que pode guardar onde quiser.
+- **Em qualquer caso:** **Ficheiro → Exportar todas as notas (.zip)** cria um ficheiro com tudo, incluindo anexos, que pode guardar onde quiser.
 
 ---
 

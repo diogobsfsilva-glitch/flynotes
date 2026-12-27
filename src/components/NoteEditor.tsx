@@ -82,7 +82,8 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
   const cameraInput = useRef<HTMLInputElement>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [expanded, setExpanded] = useLocalPref<boolean>('editorExpanded', false);
-  const readOnly = !!note.trashed;
+  // Enquanto a nota encriptada não estiver aberta não se escreve nada (gravava por cima do conteúdo)
+  const readOnly = !!note.trashed || initialContent === null;
 
   // Notas encriptadas: desencriptar com a frase-passe desta sessão
   useEffect(() => {
@@ -95,6 +96,7 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
 
   // Conteúdos que este editor gravou há pouco (para distinguir as nossas gravações das de outro dispositivo)
   const written = useRef<string[]>([]);
+  const ownLocked = useRef(note.locked?.data);
   const conflictFor = useRef(0);
   const persist = useMemo(
     () => debounce(async (t: string, html: string) => {
@@ -104,6 +106,7 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
       if (cur?.locked && pass) {
         const locked = await encryptText(html, pass);
         const fresh = await db.notes.get(note.id);
+        ownLocked.current = locked.data;
         if (fresh && !fresh.deleted) await put('notes', { ...fresh, title: t, locked, content: '', text: '' });
       } else {
         await saveNoteContent(note.id, t, html);
@@ -198,6 +201,22 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
       lastSaved.current.title = note.title;
     }
   }, [note.content, note.title]); // eslint-disable-line
+
+  // O mesmo para notas encriptadas: o conteúdo recebido é aberto com a frase-passe desta sessão
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !note.locked || note.locked.data === ownLocked.current) return;
+    const incoming = note.locked;
+    ownLocked.current = incoming.data;
+    if (!saved) {
+      saveConflictCopy(note).then(() => toast('Esta nota foi alterada noutro dispositivo — a outra versão ficou numa cópia em conflito'));
+      return;
+    }
+    decryptText(incoming, unlocked.get(note.id) || '').then((html) => {
+      if (editor.isDestroyed) return;
+      editor.commands.setContent(html, { emitUpdate: false });
+      lastSaved.current.content = html;
+    }).catch(() => { unlocked.delete(note.id); toast('A frase-passe desta nota mudou noutro dispositivo. Volte a abri-la.'); closeNote(); });
+  }, [note.locked?.data, editor]); // eslint-disable-line
 
   // Guardar ao sair
   useEffect(() => {
@@ -336,7 +355,7 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
       toast('Encriptação removida');
       return;
     }
-    const pass = await askText('Encriptar nota', { type: 'password', label: 'Escolha uma frase-passe. Se a esquecer, não é possível recuperar o conteúdo.', ok: 'Encriptar' });
+    const pass = await askText('Encriptar nota', { type: 'password', label: 'Escolha uma frase-passe. Se a esquecer, não é possível recuperar o conteúdo. São encriptados o texto e as tabelas; o título, as imagens e os anexos não. As cópias de segurança já feitas mantêm o texto anterior até 30 dias.', ok: 'Encriptar' });
     if (!pass) return;
     const again = await askText('Confirmar frase-passe', { type: 'password', ok: 'Confirmar' });
     if (again !== pass) return toast('As frases-passe não coincidem');
@@ -347,8 +366,9 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
     // As versões antigas ficariam legíveis; são removidas
     const versions = await db.versions.where('noteId').equals(note.id).toArray();
     for (const v of versions) await removeDoc('versions', v.id);
-    await put('notes', { ...cur, locked, content: '', text: '' });
+    ownLocked.current = locked.data;
     unlocked.set(note.id, pass);
+    await put('notes', { ...cur, locked, content: '', text: '' });
     toast('Nota encriptada');
   };
 
@@ -471,7 +491,7 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
           {editor && <TocButton editor={editor} noteId={note.id} scrollEl={scrollRef.current} />}
           <Backlinks noteId={note.id} />
           <div className="editor-foot muted">
-            {wordCount(note.text)} palavras · Criada {relDate(note.createdAt)} · Atualizada {relDate(editedOf(note))}
+            {wordCount(note.text) === 1 ? '1 palavra' : `${wordCount(note.text)} palavras`} · Criada {relDate(note.createdAt)} · Atualizada {relDate(editedOf(note))}
             {note.sourceUrl && <> · <a href={note.sourceUrl} target="_blank" rel="noopener noreferrer">Origem</a></>}
           </div>
         </div>
@@ -547,7 +567,10 @@ export function TaskRow({ task, compact, showNote }: { task: Task; compact?: boo
 
 export async function editTask(task: Task) {
   const { TaskDialog } = await import('./TaskDialog');
-  return showModal<void>((done) => <TaskDialog task={task} done={done} />);
+  await showModal<void>((done) => <TaskDialog task={task} done={done} />);
+  // «Nova tarefa» cria-a antes de abrir a janela: se ficar sem título (cancelada), não deixa uma tarefa vazia
+  const cur = await db.tasks.get(task.id);
+  if (cur && !cur.deleted && !cur.title.trim()) await removeDoc('tasks', task.id);
 }
 
 function Backlinks({ noteId }: { noteId: string }) {

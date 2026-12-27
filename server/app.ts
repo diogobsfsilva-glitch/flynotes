@@ -41,6 +41,9 @@ async function toRequest(req: http.IncomingMessage): Promise<Request> {
   const body = chunks.length ? Buffer.concat(chunks) : undefined;
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers)) if (v) headers.set(k, Array.isArray(v) ? v.join(', ') : v);
+  // O limite de tentativas de login usa o endereço real da ligação (o cabeçalho podia ser inventado pelo cliente)
+  headers.delete('x-real-ip');
+  headers.set('x-forwarded-for', req.socket.remoteAddress || 'local');
   return new Request(`http://${req.headers.host}${req.url}`, {
     method: req.method,
     headers,

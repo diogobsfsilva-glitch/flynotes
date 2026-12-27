@@ -1,6 +1,6 @@
 // Reconhecimento de texto em imagens (OCR) para tornar fotos e digitalizações pesquisáveis.
 // O Tesseract.js é carregado a pedido a partir de CDN, apenas quando é necessário.
-let worker: any = null;
+let worker: Promise<any> | null = null;
 
 async function loadTesseract(): Promise<any> {
   if ((window as any).Tesseract) return (window as any).Tesseract;
@@ -15,8 +15,8 @@ async function loadTesseract(): Promise<any> {
 }
 
 export async function ocrImage(blob: Blob): Promise<string> {
-  const T = await loadTesseract();
-  if (!worker) worker = await T.createWorker(['por', 'eng']);
-  const { data } = await worker.recognize(blob);
+  // Um só motor partilhado (cada um ocupa ~100 MB); se falhar a carregar, tenta de novo na próxima imagem
+  worker ??= loadTesseract().then((T) => T.createWorker(['por', 'eng'])).catch((e) => { worker = null; throw e; });
+  const { data } = await (await worker).recognize(blob);
   return data.text || '';
 }

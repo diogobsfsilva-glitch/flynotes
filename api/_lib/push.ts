@@ -51,7 +51,7 @@ export async function tick() {
   const tasks = await q(`select id, data from docs where type = 'task' and not deleted and coalesce((data->>'done')::int, 0) = 0 and coalesce((data->>'reminderAt')::bigint, (data->>'due')::bigint) > $1 and coalesce((data->>'reminderAt')::bigint, (data->>'due')::bigint) <= $2`, [last, now]);
   for (const t of tasks) due.push({ key: `t:${t.id}:${t.data.reminderAt || t.data.due}`, title: t.data.title || 'Tarefa', body: t.data.reminderAt ? 'Lembrete de tarefa' : 'Prazo da tarefa', url: '/#/tasks' });
   const events = await q(`select id, data from docs where type = 'event' and not deleted and (data->>'reminderMin') is not null and ((data->>'start')::bigint - (data->>'reminderMin')::bigint * 60000) > $1 and ((data->>'start')::bigint - (data->>'reminderMin')::bigint * 60000) <= $2`, [last, now]);
-  for (const e of events) due.push({ key: `e:${e.id}:${e.data.start}`, title: e.data.title || 'Evento', body: `${fmtTime(Number(e.data.start))}${e.data.location ? ' · ' + e.data.location : ''}`, url: `/#/calendar?d=${new Date(Number(e.data.start)).toISOString().slice(0, 10)}` });
+  for (const e of events) due.push({ key: `e:${e.id}:${e.data.start}`, title: e.data.title || 'Evento', body: `${fmtTime(Number(e.data.start))}${e.data.location ? ' · ' + e.data.location : ''}`, url: `/#/calendar?d=${new Date(Number(e.data.start)).toLocaleDateString('en-CA', { timeZone: 'Europe/Lisbon' })}` });
   let sent = 0;
   for (const d of due) {
     const ins = await q(`insert into push_sent (key, sent_at) values ($1, $2) on conflict do nothing returning key`, [d.key, now]);
@@ -76,7 +76,7 @@ export async function morningSummary() {
   const tasks = (await q(`select data from docs where type = 'task' and not deleted and coalesce((data->>'done')::int,0) = 0 and (data->>'due')::bigint between $1 and $2`, [start, end])).filter((r) => inDay(Number(r.data.due)));
   const overdue = await q(`select count(*)::int as n from docs where type = 'task' and not deleted and coalesce((data->>'done')::int,0) = 0 and (data->>'due')::bigint < $1`, [start]);
   const events = (await q(`select data from docs where type = 'event' and not deleted and (data->>'start')::bigint between $1 and $2`, [start, end])).filter((r) => inDay(Number(r.data.start)));
-  const rem = (await q(`select data from docs where type = 'note' and not deleted and (data->>'reminderAt')::bigint between $1 and $2`, [start, end])).filter((r) => inDay(Number(r.data.reminderAt)) && !Number(r.data.reminderDone));
+  const rem = (await q(`select data from docs where type = 'note' and not deleted and (data->>'reminderAt')::bigint between $1 and $2`, [start, end])).filter((r) => inDay(Number(r.data.reminderAt)) && !Number(r.data.reminderDone) && !Number(r.data.trashed));
   const parts = [];
   if (events.length) parts.push(`${events.length} evento(s): ${events.slice(0, 3).map((e) => `${fmtTime(Number(e.data.start))} ${e.data.title}`).join(', ')}`);
   if (tasks.length) parts.push(`${tasks.length} tarefa(s) para hoje`);

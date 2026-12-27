@@ -66,7 +66,8 @@ export const CaptionedImage = Image.extend({
       };
       const applyWidth = (w: number | null) => { boxWidth = w; layout(); };
       img.addEventListener('load', layout);
-      new ResizeObserver(() => { if (normRot(node.attrs.rotate) % 180) layout(); }).observe(fig);
+      const resizeObs = new ResizeObserver(() => { if (normRot(node.attrs.rotate) % 180) layout(); });
+      resizeObs.observe(fig);
       layout();
       const saveWidth = (w: number | null) => {
         const pos = typeof getPos === 'function' ? getPos() : null;
@@ -160,6 +161,7 @@ export const CaptionedImage = Image.extend({
         dom: fig,
         stopEvent: (e) => bar.contains(e.target as globalThis.Node) || e.target === grip,
         ignoreMutation: () => true,
+        destroy: () => resizeObs.disconnect(),
         update: (n) => {
           if (n.type.name !== node.type.name) return false;
           node = n;

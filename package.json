@@ -1,11 +1,12 @@
 {
   "name": "flynotes",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "scripts": {
     "dev": "tsx server/dev.ts",
     "build": "vite build",
     "preview": "vite build && tsx server/dev.ts --preview",
     "typecheck": "tsc -p .",
+    "test": "tsx --test tests/*.test.ts",
     "start": "vite build && tsx server/dev.ts --preview",
     "reset-password": "tsx server/reset-password.ts"
   },
@@ -44,6 +45,9 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "web-push": "^3.6.7"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.14",

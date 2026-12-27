@@ -3,7 +3,7 @@ import { isAuthed, json, unauthorized } from './_lib/auth.js';
 import { safeFetch, BlockedUrlError } from './_lib/safeFetch.js';
 
 export async function POST(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const { url } = await req.json().catch(() => ({}));
   let target: URL;
   try {
@@ -19,7 +19,13 @@ export async function POST(req: Request) {
       signal: AbortSignal.timeout(12000),
     });
     target = finalUrl;
-    html = (await r.text()).slice(0, 3_000_000);
+    const bytes = new Uint8Array(await r.arrayBuffer()).subarray(0, 4_000_000);
+    // Muitos sites portugueses antigos usam ISO-8859-1/Windows-1252: sem isto, os acentos vinham trocados
+    const head = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
+    const charset = r.headers.get('content-type')?.match(/charset=["']?([\w-]+)/i)?.[1] || head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1] || 'utf-8';
+    let dec: TextDecoder;
+    try { dec = new TextDecoder(charset); } catch { dec = new TextDecoder(); }
+    html = dec.decode(bytes).slice(0, 3_000_000);
   } catch (e: any) {
     if (e instanceof BlockedUrlError) return json({ error: e.message }, { status: 400 });
     if (e?.code === 'ENOTFOUND') return json({ error: 'Não foi possível encontrar o site' }, { status: 502 });

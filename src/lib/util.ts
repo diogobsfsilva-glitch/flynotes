@@ -47,8 +47,8 @@ export function relDate(ts: number): string {
   if (min < 60) return rtf.format(-Math.round(min), 'minute');
   const h = min / 60;
   if (h < 24 && new Date(ts).getDate() === new Date().getDate()) return 'hoje, ' + dfTime.format(ts);
-  if (h < 48) return 'ontem';
   const d = new Date(ts);
+  if (startOfDay(ts) === startOfDay(startOfDay() - 1)) return 'ontem';
   return d.getFullYear() === new Date().getFullYear() ? dfShort.format(d) : dfYear.format(d);
 }
 

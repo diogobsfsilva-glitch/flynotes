@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { db, TABLE_TYPES, type SyncTable } from '../lib/db';
 import { alive, createNote, createNotebook, createTask } from '../lib/store';
-import { importEnex, exportEnex } from '../lib/enex';
+import { importEnex, exportAllZip } from '../lib/enex';
 import { download } from '../lib/util';
 import { syncNow } from '../lib/sync';
 import { navigate, href } from '../lib/router';
@@ -65,10 +65,14 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
       { label: 'Novo caderno…', icon: 'book', onClick: async () => { const n = await askText('Novo caderno', { ok: 'Criar' }); if (n?.trim()) { const nb = await createNotebook(n.trim()); navigate('notes', undefined, { nb: nb.id }); } } },
       { divider: true },
       { label: 'Importar notas do Evernote (.enex)…', icon: 'upload', onClick: () => enexInput.current?.click() },
-      { label: 'Exportar todas as notas (.enex)', icon: 'download', onClick: async () => {
+      { label: 'Exportar todas as notas (.zip)', icon: 'download', onClick: async () => {
         toast('A preparar exportação…');
         const notes = alive(await db.notes.toArray()).filter((n) => !n.trashed);
-        download(`flynotes-${new Date().toISOString().slice(0, 10)}.enex`, await exportEnex(notes), 'application/xml');
+        try {
+      const { blob, missing } = await exportAllZip(notes, (d, t) => d % 25 === 0 && toast(`A preparar exportação… ${d} de ${t} notas`, undefined, 1500));
+      download(`flynotes-${new Date().toISOString().slice(0, 10)}.zip`, blob, 'application/zip');
+      if (missing) toast(`Exportação feita, mas ${missing} anexo(s) não puderam ser lidos. Verifique em Definições → Imagens e anexos.`, undefined, 10000);
+    } catch (e: any) { toast('Não foi possível exportar: ' + (e?.message || e), undefined, 8000); }
       } },
       { label: 'Cópia de segurança (.json)', icon: 'download', onClick: async () => {
         const out: Record<string, any[]> = {};

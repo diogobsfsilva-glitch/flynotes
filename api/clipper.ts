@@ -30,10 +30,10 @@ export async function OPTIONS() {
 export async function GET(req: Request) {
   const url = new URL(req.url);
   if (url.searchParams.get('tokens')) {
-    if (!isAuthed(req)) return unauthorized();
+    if (!(await isAuthed(req))) return unauthorized();
     return json({ tokens: await getMetaValue<Token[]>('clipper_tokens', []) });
   }
-  if (!isAuthed(req) && !(await tokenAuth(req))) return out({ error: 'unauthorized' }, 401);
+  if (!(await isAuthed(req)) && !(await tokenAuth(req))) return out({ error: 'unauthorized' }, 401);
   const q = await db();
   const nbs = await q(`select id, data from docs where type = 'notebook' and not deleted`);
   const tags = await q(`select id, data from docs where type = 'tag' and not deleted`);
@@ -90,7 +90,7 @@ export async function POST(req: Request) {
   if (!body) return out({ error: 'Pedido inválido' }, 400);
 
   if (body.action === 'token' || body.action === 'revoke') {
-    if (!isAuthed(req)) return unauthorized();
+    if (!(await isAuthed(req))) return unauthorized();
     const tokens = await getMetaValue<Token[]>('clipper_tokens', []);
     if (body.action === 'revoke') {
       await setMetaValue('clipper_tokens', tokens.filter((t) => t.id !== body.id));
@@ -105,7 +105,7 @@ export async function POST(req: Request) {
   }
 
   const viaToken = await tokenAuth(req);
-  if (!isAuthed(req) && !viaToken) return out({ error: 'unauthorized' }, 401);
+  if (!(await isAuthed(req)) && !viaToken) return out({ error: 'unauthorized' }, 401);
 
   const pageUrl = String(body.url || '');
   let page: URL | null = null;

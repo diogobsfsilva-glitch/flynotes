@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, TABLE_TYPES, type SyncTable, type Note } from '../lib/db';
 import { useNotebooks, useSettings, useLocalPref, useSyncStatus } from '../hooks';
 import { setSetting, alive } from '../lib/store';
-import { importEnex, exportEnex } from '../lib/enex';
+import { importEnex, exportAllZip } from '../lib/enex';
 import { download, relDate } from '../lib/util';
 import { syncNow, resetLocalData } from '../lib/sync';
 import { SUPPORT_URL } from './MenuBar';
@@ -48,7 +48,11 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
   const exportAll = async () => {
     const notes = alive(await db.notes.toArray()).filter((n) => !n.trashed);
     setProgress('A preparar exportação…');
-    download(`flynotes-${new Date().toISOString().slice(0, 10)}.enex`, await exportEnex(notes), 'application/xml');
+    try {
+      const { blob, missing } = await exportAllZip(notes, (d, t) => setProgress(`A preparar exportação… ${d} de ${t} notas`));
+      download(`flynotes-${new Date().toISOString().slice(0, 10)}.zip`, blob, 'application/zip');
+      if (missing) toast(`Exportação feita, mas ${missing} anexo(s) não puderam ser lidos. Verifique em Definições → Imagens e anexos.`, undefined, 10000);
+    } catch (e: any) { toast('Não foi possível exportar: ' + (e?.message || e), undefined, 8000); }
     setProgress('');
   };
   const backupJson = async () => {
@@ -57,12 +61,12 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
     download(`flynotes-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'FlyNotes', version: 1, exportedAt: Date.now(), data: out }), 'application/json');
   };
   const restoreJson = async (file: File) => {
-    const data = JSON.parse(await file.text());
+    const data = await file.text().then(JSON.parse).catch(() => null);
     if (data?.app !== 'FlyNotes') return toast('Ficheiro de cópia inválido');
     if (!(await confirmDialog('Restaurar esta cópia de segurança? Os itens existentes com o mesmo identificador são substituídos.', { ok: 'Restaurar' }))) return;
     let n = 0;
     for (const t of Object.keys(TABLE_TYPES) as SyncTable[]) {
-      for (const row of data.data[t] || []) { await (db[t] as any).put({ ...row, dirty: 1, updatedAt: Date.now() }); n++; }
+      for (const row of data.data[t] || []) { await (db[t] as any).put({ ...row, ...(t === 'notes' ? { editedAt: row.editedAt || row.updatedAt } : {}), dirty: 1, updatedAt: Date.now() }); n++; }
     }
     syncNow();
     toast(`${n} itens restaurados`);
@@ -136,7 +140,7 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
         <p className="muted">Importe ficheiros <strong>.enex</strong> exportados do Evernote (Ficheiro → Exportar notas). Cada ficheiro dá origem a um caderno.</p>
         <div className="row gap wrap">
           <button className="btn" onClick={() => enexInput.current?.click()}><Icon name="upload" size={15} /> Importar ENEX</button>
-          <button className="btn" onClick={exportAll}><Icon name="download" size={15} /> Exportar tudo (ENEX)</button>
+          <button className="btn" onClick={exportAll}><Icon name="download" size={15} /> Exportar tudo (ZIP com um ENEX por caderno)</button>
           <button className="btn" onClick={backupJson}><Icon name="download" size={15} /> Cópia de segurança (JSON)</button>
           <button className="btn" onClick={() => jsonInput.current?.click()}><Icon name="upload" size={15} /> Restaurar cópia</button>
           <button className="btn" onClick={() => structInput.current?.click()}><Icon name="stack" size={15} /> Importar estrutura de cadernos e stacks</button>
@@ -215,7 +219,7 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
         <button className="btn danger" onClick={onLogout}><Icon name="logout" size={15} /> Terminar sessão</button>
       </section>
       <p className="muted center small">A FlyNotes é gratuita e de código aberto. <a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer">Apoiar o desenvolvimento</a></p>
-      <p className="muted center small">FlyNotes 1.0 · {lastSync?.value ? 'última sincronização ' + relDate(lastSync.value) : ''}</p>
+      <p className="muted center small">FlyNotes {__APP_VERSION__} · {lastSync?.value ? 'última sincronização ' + relDate(lastSync.value) : ''}</p>
     </div>
   );
 }

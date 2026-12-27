@@ -222,7 +222,7 @@ export function sanitizePreview(html: string): string {
   doc.querySelectorAll('script,style,iframe,object,embed,link,meta,form').forEach((el) => el.remove());
   doc.querySelectorAll('*').forEach((el) => {
     for (const a of Array.from(el.attributes)) {
-      if (a.name.startsWith('on') || (['href', 'src'].includes(a.name) && /^\s*javascript:/i.test(a.value))) el.removeAttribute(a.name);
+      if (a.name.startsWith('on') || (/^(href|src|action|formaction|xlink:href)$/.test(a.name) && /^(javascript|vbscript|data:text\/html)/i.test(a.value.replace(/[\u0000-\u0020]+/g, '')))) el.removeAttribute(a.name);
     }
   });
   return doc.body.innerHTML;

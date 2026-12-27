@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useRoute, navigate, href, openNote } from './lib/router';
 import { db } from './lib/db';
 import { alive, createNote, createTask, ensureDefaultNotebook, cleanupNotebookNames, mergeDuplicateDefaultNotebooks } from './lib/store';
-import { syncNow, onSyncStatus } from './lib/sync';
+import { syncNow, onSyncStatus, pendingChanges, resetLocalData } from './lib/sync';
 import { Sidebar } from './components/Sidebar';
 import { Home } from './components/Home';
 import { NotesView } from './components/NotesView';
@@ -19,9 +19,10 @@ import { TabBar } from './components/TabBar';
 import { ShortcutsView, FilesView, TemplatesView } from './components/ExtraViews';
 import { useLocalPref } from './hooks';
 import { editTask } from './components/NoteEditor';
-import { Icon, Logo, Toasts, toast, useMedia, chooseDialog } from './ui';
+import { Icon, Logo, Toasts, toast, useMedia, chooseDialog, confirmDialog } from './ui';
 import { pickTemplate } from './components/pickers';
 import { useSyncStatus } from './hooks';
+import { toLocalInput } from './lib/util';
 
 type Auth = 'checking' | 'in' | 'out';
 
@@ -32,7 +33,9 @@ export default function App() {
     fetch('/api/login', { credentials: 'same-origin' })
       .then((r) => {
         if (r.ok) { localStorage.setItem('fn:authed', '1'); setAuth('in'); }
-        else { localStorage.removeItem('fn:authed'); setAuth('out'); }
+        else if (r.status === 401) { localStorage.removeItem('fn:authed'); setAuth('out'); }
+        // Falha passageira do servidor: quem já tinha entrado continua a trabalhar com os dados do dispositivo
+        else setAuth(localStorage.getItem('fn:authed') ? 'in' : 'out');
       })
       .catch(() => setAuth(localStorage.getItem('fn:authed') ? 'in' : 'out'));
     return onSyncStatus((s) => { if (s === 'unauthorized') { localStorage.removeItem('fn:authed'); setAuth('out'); } });
@@ -40,7 +43,23 @@ export default function App() {
 
   if (auth === 'checking') return <div className="splash"><Logo size={64} /></div>;
   if (auth === 'out') return <><Login onLogin={() => { localStorage.setItem('fn:authed', '1'); setAuth('in'); }} /><Toasts /></>;
-  return <Shell onLogout={async () => { await fetch('/api/login', { method: 'DELETE' }); localStorage.removeItem('fn:authed'); setAuth('out'); }} />;
+  return <Shell onLogout={async () => {
+    const kind = await chooseDialog('Terminar sessão', [
+      { value: 'keep', label: 'Só terminar a sessão', icon: '🚪', hint: 'As notas ficam guardadas neste dispositivo para a próxima vez' },
+      { value: 'erase', label: 'Terminar e apagar deste dispositivo', icon: '🧹', hint: 'Para computadores partilhados. As notas continuam no servidor' },
+    ]);
+    if (!kind) return;
+    if (kind === 'erase') {
+      await syncNow();
+      const n = await pendingChanges();
+      if (n && !(await confirmDialog(`Há ${n} alterações que ainda não chegaram ao servidor e que se vão perder. Apagar mesmo assim?`, { danger: true, ok: 'Apagar' }))) return;
+    }
+    const r = await fetch('/api/login', { method: 'DELETE' }).catch(() => null);
+    if (!r?.ok) return toast('Sem ligação ao servidor. A sessão não foi terminada.');
+    localStorage.removeItem('fn:authed');
+    if (kind === 'erase') await resetLocalData();
+    else setAuth('out');
+  }} />;
 }
 
 function Shell({ onLogout }: { onLogout: () => void }) {
@@ -90,6 +109,12 @@ function Shell({ onLogout }: { onLogout: () => void }) {
     };
     window.addEventListener('fn:conflict', h);
     return () => window.removeEventListener('fn:conflict', h);
+  }, []);
+
+  useEffect(() => {
+    const h = () => toast('Há uma versão nova da FlyNotes', { label: 'Atualizar', fn: () => location.reload() }, 60000);
+    window.addEventListener('fn:update', h);
+    return () => window.removeEventListener('fn:update', h);
   }, []);
 
   const editorOpen = isMobile && !!route.noteId;
@@ -226,7 +251,7 @@ function useReminders() {
         if (ev.reminderMin == null) continue;
         const at = ev.start - ev.reminderMin * 60000;
         if (at <= now && now - at < 86400000 && ev.end > now - 3600000) {
-          fire('e' + ev.id + at, ev.title || 'Evento', `${new Date(ev.start).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}${ev.location ? ' · ' + ev.location : ''}`, () => navigate('calendar', undefined, { d: new Date(ev.start).toISOString().slice(0, 10) }));
+          fire('e' + ev.id + at, ev.title || 'Evento', `${new Date(ev.start).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}${ev.location ? ' · ' + ev.location : ''}`, () => navigate('calendar', undefined, { d: toLocalInput(ev.start).slice(0, 10) }));
         }
       }
       const tasks = alive(await db.tasks.toArray());

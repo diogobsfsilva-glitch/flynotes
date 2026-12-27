@@ -13,6 +13,8 @@ const envFile = path.join(userData, 'flynotes.env');
 const prefsFile = path.join(userData, 'desktop.json');
 
 type Prefs = { lan?: boolean; skipVersion?: string; bounds?: { width: number; height: number; x?: number; y?: number; maximized?: boolean } };
+/** Mesma origem da aplicação. Comparar só o início do texto aceitava «http://127.0.0.1:47615@outro-site». */
+const isApp = (url: string) => { try { return new URL(url).origin === baseUrl; } catch { return false; } };
 const readPrefs = (): Prefs => { try { return JSON.parse(readFileSync(prefsFile, 'utf8')); } catch { return {}; } };
 const writePrefs = (p: Prefs) => { try { writeFileSync(prefsFile, JSON.stringify(p, null, 2)); } catch { /* sem permissão */ } };
 
@@ -76,13 +78,14 @@ function createWindow() {
   win.loadURL(baseUrl + '/');
   // Ligações externas abrem no navegador do sistema; as da própria app abrem numa janela nova
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(baseUrl)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: path.join(__dirname, '..', 'resources', 'icon.png') } };
+    // about:blank: janela de impressão / PDF de uma nota
+    if (isApp(url) || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: path.join(__dirname, '..', 'resources', 'icon.png') } };
     if (/^(https?|mailto|tel):/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(baseUrl)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
+  win.webContents.on('will-navigate', (e, url) => { if (!isApp(url)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
   // Microfone (gravações e ditado) e câmara (fotografias): só para a própria app
-  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(wc.getURL().startsWith(baseUrl) && ['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen'].includes(permission)));
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(isApp(wc.getURL()) && ['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen'].includes(permission)));
   win.on('close', () => {
     if (!win) return;
     const p = readPrefs();
@@ -96,7 +99,7 @@ const GUIDE_URL = () => `https://github.com/${REPO}/blob/main/docs/INSTALAR.md`;
 
 // Ações pedidas pelo menu Ajuda da própria aplicação (o menu do Windows fica escondido até carregar em Alt)
 function setupBridge() {
-  const fromApp = (e: Electron.IpcMainInvokeEvent) => e.sender === win?.webContents && e.senderFrame?.url.startsWith(baseUrl);
+  const fromApp = (e: Electron.IpcMainInvokeEvent) => e.sender === win?.webContents && isApp(e.senderFrame?.url || '');
   ipcMain.handle('fn:info', (e) => (fromApp(e) ? { version: app.getVersion(), lan: !!readPrefs().lan } : null));
   ipcMain.handle('fn:action', (e, action: string) => {
     if (!fromApp(e)) return false;

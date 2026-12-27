@@ -30,7 +30,7 @@ async function creds() {
 export async function GET(req: Request) {
   // Indica se existem chaves registadas (para mostrar o botão no ecrã de entrada)
   const list = await creds();
-  if (!isAuthed(req)) return json({ available: list.length > 0 });
+  if (!(await isAuthed(req))) return json({ available: list.length > 0 });
   return json({ available: list.length > 0, credentials: list.map((c) => ({ id: c.id, name: c.name, createdAt: c.createdAt })) });
 }
 
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   const { rpID, origin } = rp(req);
   try {
     if (body.action === 'register-options') {
-      if (!isAuthed(req)) return unauthorized();
+      if (!(await isAuthed(req))) return unauthorized();
       const existing = await creds();
       const options = await sw.generateRegistrationOptions({
         rpName: 'FlyNotes', rpID, userName: 'flynotes', userDisplayName: 'FlyNotes',
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
       return json(options, { headers: { 'set-cookie': setChallenge(options.challenge) } });
     }
     if (body.action === 'register-verify') {
-      if (!isAuthed(req)) return unauthorized();
+      if (!(await isAuthed(req))) return unauthorized();
       const expectedChallenge = getChallenge(req);
       if (!expectedChallenge) return json({ error: 'Pedido expirado, tente de novo' }, { status: 400 });
       const v = await sw.verifyRegistrationResponse({ response: body.response, expectedChallenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true });
@@ -85,7 +85,7 @@ export async function POST(req: Request) {
       return json({ ok: true }, { headers: { 'set-cookie': sessionCookie() } });
     }
     if (body.action === 'delete') {
-      if (!isAuthed(req)) return unauthorized();
+      if (!(await isAuthed(req))) return unauthorized();
       const q = await db();
       await q(`delete from auth_creds where id = $1`, [String(body.id)]);
       return json({ ok: true });

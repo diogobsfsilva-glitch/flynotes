@@ -4,7 +4,7 @@ import { expandIcs } from './_lib/ics.js';
 import { safeFetch, BlockedUrlError } from './_lib/safeFetch.js';
 
 export async function POST(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const { url, from, to } = await req.json().catch(() => ({}));
   let target: URL;
   try {

@@ -1,9 +1,11 @@
 // Service worker do FlyNotes: funcionamento offline (app shell + anexos em cache).
-const SHELL = 'flynotes-shell-v5';
+// Preenchidos na compilação (vite.config.ts): cada versão tem a sua cache, com todos os ficheiros da aplicação
+const SHELL = 'flynotes-shell-__BUILD_ID__';
+const ASSETS = [/*__ASSETS__*/];
 const FILES = 'flynotes-files';
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png']).then(() => Promise.allSettled(ASSETS.map((a) => c.add(a))))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

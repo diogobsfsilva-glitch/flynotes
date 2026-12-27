@@ -152,6 +152,7 @@ export function PasswordSection() {
   const [cur, setCur] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
+  const [revokeOthers, setRevokeOthers] = useState(true);
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -164,23 +165,28 @@ export function PasswordSection() {
     if (next !== again) return; // o aviso já aparece junto ao campo
     setBusy(true);
     try {
-      const r = await fetch('/api/password', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ current: cur, next }) });
+      const r = await fetch('/api/password', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ current: cur, next, revokeOthers }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) return setErr(j.error || 'Não foi possível alterar a password.');
       setCur(''); setNext(''); setAgain(''); setOpen(false);
-      toast('Password alterada. Use a nova no próximo login.');
+      toast(revokeOthers ? 'Password alterada. Os outros dispositivos vão pedir a nova password.' : 'Password alterada. Use a nova no próximo login.');
     } catch {
       setErr('Sem ligação ao servidor. A password não foi alterada.');
     } finally {
       setBusy(false);
     }
   };
+  const revoke = async () => {
+    if (!(await confirmDialog('Terminar a sessão em todos os outros dispositivos? Vão pedir a password para voltar a entrar. As notas não são apagadas.', { ok: 'Terminar sessões' }))) return;
+    const r = await fetch('/api/password', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'revoke' }) }).catch(() => null);
+    toast(r?.ok ? 'Sessões terminadas nos outros dispositivos' : 'Não foi possível terminar as sessões. Verifique a ligação.');
+  };
   const type = show ? 'text' : 'password';
   return (
     <section className="settings-card">
       <h3><Icon name="lock" size={16} /> Password</h3>
-      <p className="muted">A password de acesso à FlyNotes. Os dispositivos onde já tem sessão iniciada continuam ligados; a nova password é pedida no próximo login.</p>
-      {!open ? <button className="btn" onClick={() => setOpen(true)}>Alterar password</button> : (
+      <p className="muted">A password de acesso à FlyNotes. Se perdeu um telemóvel ou entrou num computador que não é seu, termine a sessão nos outros dispositivos.</p>
+      {!open ? <div className="row gap wrap"><button className="btn" onClick={() => setOpen(true)}>Alterar password</button><button className="btn" onClick={revoke}>Terminar sessão nos outros dispositivos</button></div> : (
         <form className="pw-form" onSubmit={submit}>
           <label className="field-label" htmlFor="pw-cur">Password atual</label>
           <input id="pw-cur" className="input" type={type} autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} autoFocus />
@@ -191,6 +197,7 @@ export function PasswordSection() {
           <input id="pw-again" className="input" type={type} autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
           {mismatch && <p className="danger-text">As duas passwords novas não coincidem.</p>}
           <label className="pw-show"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Mostrar passwords</label>
+          <label className="pw-show"><input type="checkbox" checked={revokeOthers} onChange={(e) => setRevokeOthers(e.target.checked)} /> Terminar a sessão nos outros dispositivos</label>
           {err && <p className="danger-text" role="alert">{err}</p>}
           <div className="pw-actions">
             <button className="btn primary" disabled={busy || !cur || !next || !again}>{busy ? 'A alterar…' : 'Guardar nova password'}</button>

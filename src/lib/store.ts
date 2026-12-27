@@ -241,14 +241,28 @@ export async function createTask(partial: Partial<Task>): Promise<Task> {
     ...partial,
   } as Task);
 }
+/** Próxima data de uma repetição, já no futuro (uma tarefa diária atrasada uma semana não fica logo em atraso). */
+export function nextRepeat(from: number, repeat: NonNullable<Task['repeat']>, now = Date.now()): number {
+  const base = new Date(from);
+  for (let k = 1; ; k++) {
+    const d = new Date(base);
+    if (repeat === 'daily') d.setDate(d.getDate() + k);
+    else if (repeat === 'weekly') d.setDate(d.getDate() + 7 * k);
+    else {
+      // 31 de janeiro + 1 mês = último dia de fevereiro (e não 3 de março)
+      d.setDate(1);
+      d.setMonth(d.getMonth() + k);
+      d.setDate(Math.min(base.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    }
+    if (d.getTime() > now || k > 20000) return d.getTime();
+  }
+}
 export async function toggleTask(t: Task) {
-  if (!t.done && t.repeat && t.due) {
-    // Tarefa recorrente: avança a data em vez de concluir
-    const d = new Date(t.due);
-    if (t.repeat === 'daily') d.setDate(d.getDate() + 1);
-    if (t.repeat === 'weekly') d.setDate(d.getDate() + 7);
-    if (t.repeat === 'monthly') d.setMonth(d.getMonth() + 1);
-    await put('tasks', { ...t, due: d.getTime() });
+  const from = t.due || t.reminderAt;
+  if (!t.done && t.repeat && from) {
+    // Tarefa recorrente: avança a data em vez de concluir, e o lembrete acompanha-a
+    const next = nextRepeat(from, t.repeat);
+    await put('tasks', { ...t, due: t.due ? next : t.due, reminderAt: t.reminderAt ? (t.due ? next - (t.due - t.reminderAt) : next) : t.reminderAt });
     return;
   }
   await put('tasks', { ...t, done: t.done ? 0 : 1, completedAt: t.done ? null : Date.now() });

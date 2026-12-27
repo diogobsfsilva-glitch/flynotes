@@ -4,7 +4,9 @@ import { md5 } from './md5';
 import { addFile, fileUrl, guessMime } from './files';
 import { createNotebook, getOrCreateTag, alive, buildNote, bulkAddNotes } from './store';
 import { decryptText, unlocked } from './crypto';
-import { escapeHtml } from './util';
+import { escapeHtml, safeFilename } from './util';
+import { ZipWriter } from './zip';
+import { toast } from '../ui';
 
 function parseEnDate(s?: string | null): number | undefined {
   if (!s) return undefined;
@@ -131,6 +133,7 @@ export function enmlToHtml(enml: string, mediaMap: Map<string, { id: string; mim
 }
 
 export async function importEnex(file: File, onProgress?: (p: ImportProgress) => void, notebookName?: string): Promise<number> {
+  if (file.size > 480 * 1024 * 1024) throw new Error('o ficheiro tem mais de 480 MB e o navegador não o consegue ler. No Evernote, exporte menos notas de cada vez (por exemplo, um caderno).');
   const xml = new DOMParser().parseFromString(await file.text(), 'application/xml');
   if (xml.querySelector('parsererror')) throw new Error('Ficheiro ENEX inválido');
   const notesEl = Array.from(xml.getElementsByTagName('note'));
@@ -148,9 +151,11 @@ export async function importEnex(file: File, onProgress?: (p: ImportProgress) =>
     if (!tagCache.has(key)) tagCache.set(key, (await getOrCreateTag(name)).id);
     return tagCache.get(key)!;
   };
+  const failed: string[] = [];
   for (const el of notesEl) {
     const title = el.getElementsByTagName('title')[0]?.textContent || 'Sem título';
     onProgress?.({ done, total: notesEl.length, current: title });
+    try {
     const mediaMap = new Map<string, { id: string; mime: string; name: string; size: number }>();
     const noteId = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
     for (const r of Array.from(el.getElementsByTagName('resource'))) {
@@ -186,11 +191,18 @@ export async function importEnex(file: File, onProgress?: (p: ImportProgress) =>
       location: Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? { lat, lng } : null,
       reminderAt: reminder || null,
     }));
-    if (pending.length >= BATCH) await flush();
     done++;
+    } catch (e) {
+      // Uma nota estragada não pode impedir a importação das outras
+      console.error('Nota não importada', title, e);
+      failed.push(title);
+      continue;
+    }
+    if (pending.length >= BATCH) await flush();
   }
   await flush();
   onProgress?.({ done, total: notesEl.length });
+  if (failed.length) toast(`${failed.length} nota(s) não puderam ser importadas: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? '…' : ''}`, undefined, 15000);
   return done;
 }
 
@@ -201,7 +213,8 @@ const ENML_ALLOWED = new Set([
   'strike', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul',
 ]);
 
-async function htmlToEnml(html: string, resources: string[]): Promise<string> {
+export interface ExportStats { missing: number }
+async function htmlToEnml(html: string, resources: string[], stats: ExportStats): Promise<string> {
   const doc = new DOMParser().parseFromString(`<div id="r">${html}</div>`, 'text/html');
   const root = doc.getElementById('r')!;
   // Tarefas -> en-todo, mantendo a formatação do texto e as subtarefas (com avanço)
@@ -237,9 +250,18 @@ async function htmlToEnml(html: string, resources: string[]): Promise<string> {
   const media = Array.from(root.querySelectorAll('img, div[data-type="file"]'));
   for (const el of media) {
     const id = el.getAttribute('data-id') || (el.getAttribute('src') || '').match(/id=([A-Za-z0-9_-]+)/)?.[1];
-    if (!id) { el.remove(); continue; }
+    if (!id) {
+      // Imagem de um site (páginas recortadas): fica a ligação
+      const src = el.getAttribute('src') || '';
+      const a = doc.createElement('a');
+      a.setAttribute('href', src);
+      a.textContent = el.getAttribute('alt') || src;
+      if (/^https?:/.test(src)) el.replaceWith(a); else el.remove();
+      continue;
+    }
     try {
       const r = await fetch(fileUrl(id));
+      if (!r.ok) throw new Error(String(r.status)); // nunca guardar a mensagem de erro como se fosse o anexo
       const buf = new Uint8Array(await r.arrayBuffer());
       const meta = await db.files.get(id);
       const mime = meta?.mime || r.headers.get('content-type') || 'application/octet-stream';
@@ -255,7 +277,10 @@ async function htmlToEnml(html: string, resources: string[]): Promise<string> {
       m.setAttribute('type', mime);
       el.replaceWith(m);
     } catch {
-      el.remove();
+      stats.missing++;
+      const p = doc.createElement('p');
+      p.textContent = `[Anexo em falta: ${(await db.files.get(id))?.name || el.getAttribute('alt') || id}]`;
+      el.replaceWith(p);
     }
   }
   // Limpar elementos e atributos não permitidos
@@ -281,8 +306,10 @@ async function htmlToEnml(html: string, resources: string[]): Promise<string> {
   return new XMLSerializer().serializeToString(root).replace(/^<div[^>]*>|<\/div>$/g, '').replace(/ xmlns="[^"]*"/g, '');
 }
 
-export async function exportEnex(notes: Note[]): Promise<string> {
+/** Devolve um Blob montado em partes: um só texto rebentava com o limite do navegador (~512 MB). */
+export async function exportEnex(notes: Note[], stats: ExportStats = { missing: 0 }): Promise<Blob> {
   const tags = new Map(alive(await db.tags.toArray()).map((t) => [t.id, t.name]));
+  const parts: BlobPart[] = [];
   let out = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">\n<en-export export-date="${enDate(Date.now())}" application="FlyNotes" version="1.0">\n`;
   for (const n of notes) {
     const resources: string[] = [];
@@ -294,7 +321,7 @@ export async function exportEnex(notes: Note[]): Promise<string> {
         ? await decryptText(n.locked as any, pass).catch(() => '<p>[Nota encriptada na FlyNotes — não foi possível desencriptar]</p>')
         : '<p>[Nota encriptada na FlyNotes — desbloqueie-a antes de exportar para incluir o conteúdo]</p>';
     }
-    const enml = await htmlToEnml(html, resources);
+    const enml = await htmlToEnml(html, resources, stats);
     out += `<note><title>${escapeHtml(n.title || 'Sem título')}</title>`;
     out += `<created>${enDate(n.createdAt)}</created><updated>${enDate(editedOf(n))}</updated>`;
     for (const t of n.tagIds) if (tags.get(t)) out += `<tag>${escapeHtml(tags.get(t)!)}</tag>`;
@@ -305,9 +332,46 @@ export async function exportEnex(notes: Note[]): Promise<string> {
     if (n.reminderAt) out += `<reminder-time>${enDate(n.reminderAt)}</reminder-time>`;
     out += '</note-attributes>';
     out += `<content><![CDATA[<?xml version="1.0" encoding="UTF-8" standalone="no"?><!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd"><en-note>${enml}</en-note>]]></content>`;
-    out += resources.join('') + '</note>\n';
+    // Cada nota passa logo a Blob, para o texto (base64) dos anexos não ficar todo em memória
+    parts.push(new Blob([out, ...resources, '</note>\n']));
+    out = '';
   }
-  return out + '</en-export>\n';
+  return new Blob([...parts, out, '</en-export>\n'], { type: 'application/xml' });
+}
+
+const PART_BYTES = 120 * 1024 * 1024;
+/** Exporta tudo num ZIP com um .enex por caderno (os cadernos grandes ficam em partes que se conseguem voltar a importar). */
+export async function exportAllZip(notes: Note[], onProgress?: (done: number, total: number) => void): Promise<{ blob: Blob; missing: number }> {
+  const notebooks = alive(await db.notebooks.toArray());
+  const files = alive(await db.files.toArray());
+  const sizeOf = new Map<string, number>();
+  for (const f of files) if (f.noteId) sizeOf.set(f.noteId, (sizeOf.get(f.noteId) || 0) + f.size);
+  const stats: ExportStats = { missing: 0 };
+  const zip = new ZipWriter();
+  const used = new Set<string>();
+  let done = 0;
+  const known = new Set(notebooks.map((n) => n.id));
+  const groups = [...notebooks.map((nb) => ({ name: nb.name, list: notes.filter((n) => n.notebookId === nb.id) })), { name: 'Sem caderno', list: notes.filter((n) => !known.has(n.notebookId)) }];
+  for (const g of groups) {
+    const chunks: Note[][] = [];
+    let bytes = Infinity;
+    for (const n of g.list) {
+      const size = (sizeOf.get(n.id) || 0) + n.content.length;
+      if (bytes + size > PART_BYTES) { chunks.push([]); bytes = 0; }
+      chunks[chunks.length - 1].push(n);
+      bytes += size;
+    }
+    for (const [i, chunk] of chunks.entries()) {
+      const base = safeFilename(g.name);
+      let name = chunks.length > 1 ? `${base} (parte ${i + 1})` : base;
+      for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} [${k}]${chunks.length > 1 ? ` (parte ${i + 1})` : ''}`;
+      used.add(name.toLowerCase());
+      await zip.add(name + '.enex', await exportEnex(chunk, stats));
+      done += chunk.length;
+      onProgress?.(done, notes.length);
+    }
+  }
+  return { blob: zip.finish(), missing: stats.missing };
 }
 
 export function htmlToMarkdown(html: string): string {
@@ -369,5 +433,5 @@ li[data-type=taskItem]::before{content:'☐ '}li[data-checked=true]::before{cont
 
 /** Remove o sufixo "(N notas)" que o Evernote acrescenta aos nomes dos ficheiros exportados. */
 export function cleanNotebookName(name: string): string {
-  return name.replace(/\s*\(\s*\d+\s*(notas?|notes?)\s*\)\s*$/i, '').trim();
+  return name.replace(/\s*\(parte \d+\)\s*$/i, '').replace(/\s*\(\s*\d+\s*(notas?|notes?)\s*\)\s*$/i, '').trim();
 }

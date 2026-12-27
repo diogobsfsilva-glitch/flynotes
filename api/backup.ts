@@ -4,7 +4,7 @@ import { createBackup, listBackups, restoreBackup } from './_lib/backup.js';
 import { getObject } from './_lib/storage.js';
 
 export async function GET(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const url = new URL(req.url);
   const name = url.searchParams.get('download');
   if (name) {
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!isAuthed(req)) return unauthorized();
+  if (!(await isAuthed(req))) return unauthorized();
   const body = await req.json().catch(() => ({}));
   try {
     if (body.action === 'create') return json(await createBackup('manual'));

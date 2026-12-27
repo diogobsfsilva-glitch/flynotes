@@ -55,7 +55,13 @@ export async function extractPdfText(data: ArrayBuffer): Promise<string> {
 export async function indexPdf(id: string, blob?: Blob) {
   const meta = await db.files.get(id);
   if (!meta || meta.mime !== 'application/pdf') return;
-  const buf = blob ? await blob.arrayBuffer() : await (await fetch(fileUrl(id))).arrayBuffer();
+  let buf: ArrayBuffer;
+  if (blob) buf = await blob.arrayBuffer();
+  else {
+    const r = await fetch(fileUrl(id));
+    if (!r.ok) throw new Error(`Anexo indisponível (${r.status})`);
+    buf = await r.arrayBuffer();
+  }
   const text = await extractPdfText(buf);
   const cur = await db.files.get(id);
   if (cur) await put('files', { ...cur, ocrText: text || ' ', textIndexed: 1 } as any);

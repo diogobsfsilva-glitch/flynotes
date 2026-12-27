@@ -104,7 +104,7 @@ export function CalendarView() {
 
   const shift = (n: number) => {
     const d = new Date(cursor);
-    if (view === 'month') d.setMonth(d.getMonth() + n);
+    if (view === 'month') { d.setDate(1); d.setMonth(d.getMonth() + n); } // de 31 de janeiro passa a fevereiro, não a março
     else if (view === 'week') d.setDate(d.getDate() + 7 * n);
     else if (view === 'day') d.setDate(d.getDate() + n);
     else d.setDate(d.getDate() + 30 * n);
@@ -423,8 +423,8 @@ function EventDialog({ ev, isNew, done }: { ev: CalEvent; isNew: boolean; done: 
       <label className="check"><input type="checkbox" checked={!!e.allDay} onChange={(x) => set('allDay', x.target.checked ? 1 : 0)} /> Dia todo</label>
       <div className="form-grid">
         {e.allDay ? <>
-          <label>Início<input className="input" type="date" value={dateOnly(e.start)} onChange={(x) => { const t = new Date(x.target.value + 'T00:00:00').getTime(); setE({ ...e, start: t, end: Math.max(e.end, t + 86399999) }); }} /></label>
-          <label>Fim<input className="input" type="date" value={dateOnly(e.end)} onChange={(x) => set('end', new Date(x.target.value + 'T23:59:59').getTime())} /></label>
+          <label>Início<input className="input" type="date" value={dateOnly(e.start)} onChange={(x) => { const t = new Date(x.target.value + 'T00:00:00').getTime(); if (Number.isFinite(t)) setE({ ...e, start: t, end: Math.max(e.end, t + 86399999) }); }} /></label>
+          <label>Fim<input className="input" type="date" value={dateOnly(e.end)} onChange={(x) => { const t = new Date(x.target.value + 'T23:59:59').getTime(); if (Number.isFinite(t)) set('end', t); }} /></label>
         </> : <>
           <label>Início<input className="input" type="datetime-local" value={toLocalInput(e.start)} onChange={(x) => { const t = fromLocalInput(x.target.value); if (t) setE({ ...e, start: t, end: t + (e.end - e.start) }); }} /></label>
           <label>Fim<input className="input" type="datetime-local" value={toLocalInput(e.end)} onChange={(x) => { const t = fromLocalInput(x.target.value); if (t) set('end', t); }} /></label>
