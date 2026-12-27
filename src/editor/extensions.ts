@@ -114,8 +114,9 @@ export const ResizableCodeBlock = CodeBlock.extend({
 });
 
 /** Anexo (PDF, áudio, documento…) apresentado como cartão dentro da nota. */
-export const FileAttachment = Node.create({
+export const FileAttachment = Node.create<{ noteId?: string }>({
   name: 'fileAttachment',
+  addOptions() { return { noteId: undefined }; },
   group: 'block',
   atom: true,
   draggable: true,
@@ -151,6 +152,7 @@ export const FileAttachment = Node.create({
     };
   },
   addNodeView() {
+    const { noteId } = this.options;
     return ({ node, getPos, editor }) => {
       const { id, name, mime, size } = node.attrs;
       let applySize: (h: number | null, w: number | null) => void = () => {};
@@ -188,6 +190,21 @@ export const FileAttachment = Node.create({
       });
       dl.addEventListener('click', (e) => { if (prefersInAppViewer()) { e.preventDefault(); shareOrDownload(vf); } });
       head.append(icon, info);
+      if (mime === 'application/pdf' && noteId) {
+        const ed = document.createElement('button');
+        ed.type = 'button';
+        ed.className = 'file-card-edit';
+        ed.title = 'Juntar, separar ou reordenar páginas';
+        ed.textContent = 'Editar';
+        ed.setAttribute('aria-label', `Editar as páginas de ${name}`);
+        ed.onclick = async (e) => {
+          e.preventDefault();
+          if (!editor.isEditable) return;
+          ed.disabled = true;
+          try { const { editPdf } = await import('./pdfCard'); await editPdf(editor, (typeof getPos === 'function' && getPos()) || 0, { id, name }, noteId); } finally { ed.disabled = false; }
+        };
+        head.append(ed);
+      }
       if (viewable) {
         const op = document.createElement('button');
         op.type = 'button';
@@ -396,7 +413,7 @@ const cellBg = {
   },
 };
 
-export function buildExtensions(placeholder = 'Comece a escrever, ou / para inserir…', tagSuggest?: TagSuggestOptions, more: { slash?: SlashOptions; chooseCallout?: (current: string) => Promise<string | null> } = {}) {
+export function buildExtensions(placeholder = 'Comece a escrever, ou / para inserir…', tagSuggest?: TagSuggestOptions, more: { slash?: SlashOptions; chooseCallout?: (current: string) => Promise<string | null>; noteId?: string } = {}) {
   return [
     StarterKit.configure({
       codeBlock: false, // substituído por ResizableCodeBlock
@@ -427,7 +444,7 @@ export function buildExtensions(placeholder = 'Comece a escrever, ou / para inse
     Subscript,
     Superscript,
     Typography,
-    FileAttachment,
+    FileAttachment.configure({ noteId: more.noteId }),
     ResizableCodeBlock,
     IndentTools,
   ];

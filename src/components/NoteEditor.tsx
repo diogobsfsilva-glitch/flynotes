@@ -137,6 +137,7 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
       },
       onPick: async (name) => { const t = await getOrCreateTag(name); await addTagsToNotes([note.id], [t.id]); toast(`Etiqueta “${t.name}” adicionada à nota`); },
     }, {
+      noteId: note.id,
       slash: {
         actions: () => slashActions.current!,
         favourites: async () => (await getSettings()).slashFavourites || [],

@@ -7,8 +7,9 @@ let pdfjsPromise: Promise<any> | null = null;
 export async function pdfjs() {
   if (!pdfjsPromise) {
     pdfjsPromise = (async () => {
-      const lib = await import('pdfjs-dist');
-      lib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+      // A versão «legacy» é o mesmo motor, mas também funciona em browsers (e iPhones) que não são os mais recentes
+      const lib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      lib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url).toString();
       return lib;
     })();
   }
