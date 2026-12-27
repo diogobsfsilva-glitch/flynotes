@@ -70,7 +70,7 @@ Todas as versões estão na página [Releases](https://github.com/diogobsfsilva-
 - **Windows:** abra o ficheiro. Se aparecer "O Windows protegeu o seu PC", clique em **Mais informações → Executar mesmo assim**.
 - **Mac:** abra o `.dmg` e arraste a FlyNotes para **Aplicações**. Na primeira vez, o Mac avisa que não consegue verificar a aplicação: vá a **Definições do Sistema → Privacidade e segurança**, desça até à FlyNotes e clique em **Abrir mesmo assim**.
 
-Os avisos aparecem porque a FlyNotes é gratuita e não tem um certificado pago da Microsoft ou da Apple. A aplicação abre já com sessão iniciada e guarda as notas no próprio computador.
+Os avisos aparecem porque a FlyNotes é gratuita e não tem um certificado pago da Microsoft ou da Apple. A aplicação abre já com sessão iniciada e guarda as notas no próprio computador. Se tiver a FlyNotes na nuvem, **Ajuda → Ligar à minha FlyNotes na nuvem…** mostra aqui as mesmas notas.
 
 ### 2. Na nuvem, com um clique
 

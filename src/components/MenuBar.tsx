@@ -11,6 +11,7 @@ import { useLocalPref, setLocalPref } from '../hooks';
 import { Icon, askText, toast, showModal, Modal, type MenuItem } from '../ui';
 import { pickTemplate } from './pickers';
 import { editTask } from './NoteEditor';
+import { openCloudDialog } from './CloudDialog';
 
 // Página de apoio ao projeto (contribuições voluntárias)
 export const SUPPORT_URL = 'https://ko-fi.com/dfs78035';
@@ -28,7 +29,8 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
   const [sideTheme] = useLocalPref<string>('sidebarTheme', 'dark');
   const desktop = window.flynotesDesktop;
   const [desktopVersion, setDesktopVersion] = useState('');
-  useEffect(() => { desktop?.info().then((i) => i && setDesktopVersion(i.version)).catch(() => {}); }, [desktop]);
+  const [cloud, setCloud] = useState<string | null>(null);
+  useEffect(() => { desktop?.info().then((i) => { if (i) { setDesktopVersion(i.version); setCloud(i.cloud || null); } }).catch(() => {}); }, [desktop]);
 
   useEffect(() => {
     if (!open) return;
@@ -142,7 +144,12 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
     { id: 'help', label: 'Ajuda', items: [
       ...(desktop ? [
         { label: 'Procurar atualizações', icon: 'download', onClick: () => desktop.run('updates') },
-        { label: 'Usar no telemóvel (mesma rede Wi-Fi)', icon: 'globe', onClick: () => desktop.run('phone') },
+        ...(cloud
+          ? [{ label: 'Usar só neste computador…', icon: 'files', onClick: async () => { await syncNow(); desktop.run('cloudOff'); } }]
+          : [
+            ...(desktop.cloudLogin ? [{ label: 'Ligar à minha FlyNotes na nuvem…', icon: 'globe', onClick: openCloudDialog }] : []),
+            { label: 'Usar no telemóvel (mesma rede Wi-Fi)', icon: 'globe', onClick: () => desktop.run('phone') },
+          ]),
         { label: 'Abrir a pasta dos dados', icon: 'files', onClick: () => desktop.run('dataFolder') },
         { label: 'Guia de instalação e ajuda', icon: 'info', onClick: () => desktop.run('guide') },
         { divider: true },
@@ -202,8 +209,11 @@ declare global {
   interface Window {
     /** Presente só na aplicação de computador (Windows, Mac, Linux). */
     flynotesDesktop?: {
-      run: (action: 'updates' | 'dataFolder' | 'phone' | 'guide') => Promise<boolean>;
-      info: () => Promise<{ version: string; lan: boolean } | null>;
+      run: (action: 'updates' | 'dataFolder' | 'phone' | 'guide' | 'cloudOff' | 'restart') => Promise<boolean>;
+      info: () => Promise<{ version: string; lan: boolean; cloud?: string | null } | null>;
+      cloudLogin?: (url: string, password: string) => Promise<{ notes: number; tasks: number } | { error: string } | null>;
+      cloudConnect?: (merge: boolean) => Promise<{ added: number; same: number; problems: string[] } | { error: string } | null>;
+      onProgress?: (cb: (text: string) => void) => () => void;
     };
   }
 }

@@ -26,7 +26,7 @@ A FlyNotes é para **uma pessoa**: cada utilizador cria a sua própria instalaç
 - **Opção A — Na nuvem.** A aplicação fica num endereço na internet só seu. Funciona no computador e no telemóvel, em qualquer lugar, e pode ser instalada como app. É gratuita dentro dos planos gratuitos da Vercel (alojamento) e da Neon (base de dados), que chegam largamente para uso pessoal. **É a opção recomendada.**
 - **Opção B — Só no computador.** Descarrega um instalador para Windows ou Mac e a FlyNotes funciona como qualquer outro programa, com os dados guardados nesse computador. É a forma mais rápida de começar, e serve para quem não quer nada na internet. O telemóvel só consegue aceder quando está na mesma rede Wi-Fi e o computador está ligado, e sem as funções de app (instalação, offline, notificações).
 
-Pode começar pela opção B e passar mais tarde para a A: exporte as notas (menu **Ficheiro → Exportar todas as notas (.zip)**) , extraia o ZIP e importe na nova instalação os ficheiros `.enex` que lá estão (um por caderno).
+Pode começar pela opção B e passar mais tarde para a A: na aplicação de computador, use **Ajuda → Ligar à minha FlyNotes na nuvem…**, que leva para lá as notas que já tiver ([como fazer](#ligar-a-aplicação-de-computador-à-nuvem)).
 
 ---
 
@@ -107,6 +107,21 @@ Os avisos do Windows e do Mac aparecem porque a FlyNotes é gratuita e não tem 
 3. No telemóvel, ligado ao mesmo Wi-Fi, abra esse endereço no navegador e entre com a password.
 
 O computador tem de estar ligado com a FlyNotes aberta. Se o Windows perguntar se permite o acesso à rede, escolha **Redes privadas**. Para usar o telemóvel em qualquer lugar, escolha a opção A.
+
+### Ligar a aplicação de computador à nuvem
+
+Se tem a FlyNotes na nuvem (opção A), a aplicação do Windows, Mac ou Linux pode mostrar as mesmas notas.
+
+1. Menu **Ajuda → Ligar à minha FlyNotes na nuvem…**
+2. Escreva o endereço que abre no navegador e a password da nuvem.
+3. Se houver notas neste computador, escolha **Juntar às da nuvem** ou **Não juntar**.
+4. Clique em **Reiniciar e abrir**.
+
+- Juntar só acrescenta: nada da nuvem é alterado, as notas iguais não se repetem e as deste computador não são apagadas. As definições que ficam são as da nuvem. O bloco de rascunho entra como uma nota.
+- Se a ligação falhar a meio, repita: o que já foi enviado não se repete.
+- Depois da primeira sincronização, a aplicação também abre sem internet.
+- Em instalações com o Vercel Blob (sem Cloudflare R2), os anexos com mais de 4 MB não são enviados; a aplicação diz quais são.
+- Para voltar às notas deste computador: **Ajuda → Usar só neste computador…**
 
 ### Sem instalador (com Node.js)
 

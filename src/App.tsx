@@ -22,6 +22,7 @@ import { editTask } from './components/NoteEditor';
 import { Icon, Logo, Toasts, toast, useMedia, chooseDialog, confirmDialog } from './ui';
 import { pickTemplate } from './components/pickers';
 import { useSyncStatus } from './hooks';
+import { openCloudDialog } from './components/CloudDialog';
 import { toLocalInput } from './lib/util';
 
 type Auth = 'checking' | 'in' | 'out';
@@ -114,7 +115,8 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     const h = () => toast('Há uma versão nova da FlyNotes', { label: 'Atualizar', fn: () => location.reload() }, 60000);
     window.addEventListener('fn:update', h);
-    return () => window.removeEventListener('fn:update', h);
+    window.addEventListener('fn:cloud', openCloudDialog); // menu nativo da aplicação de computador
+    return () => { window.removeEventListener('fn:update', h); window.removeEventListener('fn:cloud', openCloudDialog); };
   }, []);
 
   const editorOpen = isMobile && !!route.noteId;
