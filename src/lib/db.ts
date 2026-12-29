@@ -66,6 +66,8 @@ export interface FileMeta extends Base {
   createdAt: number;
   ocrText?: string;
   uploaded?: 0 | 1;
+  /** Anotações feitas por cima de outro ficheiro (`base`), para se poderem mudar mais tarde. */
+  annot?: import('./annotate').AnnotMeta;
 }
 
 export interface SavedSearch extends Base {

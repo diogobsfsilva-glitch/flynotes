@@ -19,6 +19,7 @@ A FlyNotes é uma aplicação de notas pessoal, de código aberto e **totalmente
 
 - **Notas com editor completo** — títulos, listas, caixas de verificação, tabelas, realce, cores, código, ligações entre notas, datas, modelos prontos a usar. Escreva `/` para inserir qualquer coisa sem ir aos menus: caixas de destaque, secções que abrem e fecham, quebras de página. As tabelas largas podem ter colunas fixas e as imagens podem ter texto à volta.
 - **Anexos dentro da nota** — imagens, PDF, vídeo, gravações de voz e ficheiros, com tamanho ajustável. O texto de PDF e de imagens digitalizadas fica pesquisável. Pode juntar, separar, reordenar e rodar as páginas dos PDF sem sair da nota. As listas usam miniaturas leves, para abrirem depressa no telemóvel.
+- **Anotar imagens e PDF, desenhos à mão** — caneta, marcador, setas, formas, texto, borracha e recorte de imagens. O original fica sempre guardado e as anotações podem ser mudadas mais tarde.
 - **Organização** — cadernos agrupados em stacks, etiquetas com cores e hierarquia (tabela, grupos, filtros e edição em lote), atalhos, notas fixadas, arrastar e largar (também no telemóvel).
 - **Pesquisa** — instantânea, sem acentos, com operadores como `tag:`, `notebook:`, `intitle:`, `todo:`, `created:`.
 - **Tarefas, lembretes e calendário** — com prazos, prioridades, repetição, eventos repetidos (diários, semanais, mensais e anuais), notificações no telemóvel e ligação a calendários Google/Outlook/iCloud (leitura).
@@ -149,6 +150,7 @@ A FlyNotes é um projeto independente. **Não tem qualquer ligação à Evernote
 
 - **Rich notes** — headings, lists, checklists, tables, highlights, colours, code blocks, links between notes, dates and 70+ ready-made templates.
 - **Attachments inside the note** — images, PDFs, video, voice recordings and files, all resizable. Text inside PDFs and scanned images becomes searchable.
+- **Annotate images and PDFs, freehand drawings** — pen, highlighter, arrows, shapes, text, eraser and image cropping. The original is always kept and annotations stay editable.
 - **Organisation** — notebooks grouped into stacks, coloured and nested tags (table, groups, filters and bulk editing), shortcuts, pinned notes, drag and drop (on phones too).
 - **Search** — instant, accent-insensitive, with Evernote-style operators such as `tag:`, `notebook:`, `intitle:`, `todo:` and `created:`.
 - **Tasks, reminders and calendar** — due dates, priorities, recurrence, push notifications, and read-only Google / Outlook / iCloud calendar feeds.

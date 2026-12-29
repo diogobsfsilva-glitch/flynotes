@@ -1,9 +1,10 @@
 // Imagem com legenda (figure + figcaption). A legenda é pesquisável e pode ser preenchida automaticamente.
-import { Image } from '@tiptap/extension-image';
+import { Image, type ImageOptions } from '@tiptap/extension-image';
 import { db } from '../lib/db';
 import { openFileViewer, prefersInAppViewer } from '../lib/viewer';
 
-export const CaptionedImage = Image.extend({
+export const CaptionedImage = Image.extend<ImageOptions & { noteId?: string }>({
+  addOptions() { return { ...this.parent!(), noteId: undefined }; },
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -35,6 +36,7 @@ export const CaptionedImage = Image.extend({
     return ['figure', { 'data-type': 'image', ...(normFloat(node.attrs.float) ? { 'data-float': node.attrs.float } : {}) }, img, ['figcaption', {}, node.attrs.caption]];
   },
   addNodeView() {
+    const { noteId } = this.options;
     return ({ node, editor, getPos }) => {
       const fig = document.createElement('figure');
       fig.className = 'img-figure';
@@ -178,13 +180,24 @@ export const CaptionedImage = Image.extend({
         const f = normFloat(cur.attrs.float);
         editor.view.dispatch(editor.state.tr.setNodeMarkup(pos!, undefined, { ...cur.attrs, float: f === 'right' ? 'left' : f === 'left' ? null : 'right' }));
       };
+      const ann = document.createElement('button');
+      ann.type = 'button';
+      ann.className = 'img-autocap img-annotate';
+      ann.textContent = '✎ Anotar';
+      ann.title = 'Desenhar, escrever, pôr setas ou recortar';
+      ann.onclick = async () => {
+        const pos = typeof getPos === 'function' ? getPos() : null;
+        if (pos == null || !editor.isEditable) return;
+        ann.disabled = true;
+        try { const { annotateImage } = await import('./annotate'); await annotateImage(editor, pos, noteId); } finally { ann.disabled = false; }
+      };
       const bar = document.createElement('div');
       bar.className = 'img-capbar';
       const tools = document.createElement('span'); // com texto à volta, os botões ficam sobre a imagem
       tools.className = 'img-tools';
-      tools.append(rot, flo, auto);
+      tools.append(ann, rot, flo, auto);
       bar.append(cap, tools);
-      if (!editor.isEditable) { cap.readOnly = true; auto.remove(); rot.remove(); flo.remove(); grip.remove(); if (!cap.value) bar.style.display = 'none'; }
+      if (!editor.isEditable) { cap.readOnly = true; ann.remove(); auto.remove(); rot.remove(); flo.remove(); grip.remove(); if (!cap.value) bar.style.display = 'none'; }
       fig.append(wrap, bar);
       img.addEventListener('error', () => explainBrokenImage(img, fig));
       img.addEventListener('load', () => fig.querySelector('.img-broken')?.remove());

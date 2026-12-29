@@ -302,6 +302,7 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
     onImage: () => imageInput.current?.click(),
     onFile: () => fileInput.current?.click(),
     onCamera: () => cameraInput.current?.click(),
+    onDrawing: async () => { if (editor) (await import('../editor/annotate')).newDrawing(editor, note.id); },
     onAudio: async () => {
       const r = await recordAudio();
       if (!r) return;

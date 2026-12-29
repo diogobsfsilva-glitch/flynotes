@@ -6,7 +6,7 @@ import { scheduleSync } from './sync';
 
 export const fileUrl = (id: string) => `/api/file?id=${id}`;
 
-export async function addFile(blob: Blob, name: string, noteId?: string | null): Promise<FileMeta> {
+export async function addFile(blob: Blob, name: string, noteId?: string | null, extra: Partial<FileMeta> = {}): Promise<FileMeta> {
   const id = uid();
   const mime = blob.type || guessMime(name);
   // Disponível offline de imediato através da Cache Storage (servida pelo service worker)
@@ -24,6 +24,7 @@ export async function addFile(blob: Blob, name: string, noteId?: string | null):
     createdAt: Date.now(),
     uploaded: 0,
     updatedAt: 0,
+    ...extra,
   });
   scheduleSync(300);
   if (mime.startsWith('image/')) { import('./thumbs').then((m) => m.thumbFor(id)).catch(() => {}); enqueue(() => runOcr(id)); }

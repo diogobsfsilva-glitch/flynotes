@@ -203,7 +203,19 @@ export const FileAttachment = Node.create<{ noteId?: string }>({
           ed.disabled = true;
           try { const { editPdf } = await import('./pdfCard'); await editPdf(editor, (typeof getPos === 'function' && getPos()) || 0, { id, name }, noteId); } finally { ed.disabled = false; }
         };
-        head.append(ed);
+        const an = document.createElement('button');
+        an.type = 'button';
+        an.className = 'file-card-edit';
+        an.title = 'Escrever, desenhar e pôr setas por cima do PDF';
+        an.textContent = 'Anotar';
+        an.setAttribute('aria-label', `Anotar ${name}`);
+        an.onclick = async (e) => {
+          e.preventDefault();
+          if (!editor.isEditable) return;
+          an.disabled = true;
+          try { const { annotatePdf } = await import('./annotate'); await annotatePdf(editor, (typeof getPos === 'function' && getPos()) || 0, { id, name }, noteId); } finally { an.disabled = false; }
+        };
+        head.append(an, ed);
       }
       if (viewable) {
         const op = document.createElement('button');
@@ -439,7 +451,7 @@ export function buildExtensions(placeholder = 'Comece a escrever, ou / para inse
     FontSize,
     FontFamily,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
-    CaptionedImage.configure({ inline: false, allowBase64: true }),
+    CaptionedImage.configure({ inline: false, allowBase64: true, noteId: more.noteId }),
     Placeholder.configure({ placeholder }),
     Subscript,
     Superscript,

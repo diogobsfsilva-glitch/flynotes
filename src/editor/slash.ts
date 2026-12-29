@@ -17,7 +17,7 @@ export interface SlashItem {
 }
 export interface SlashActions {
   onImage: () => void; onFile: () => void; onCamera: () => void; onAudio: () => void; onDictate: () => void;
-  onNoteLink: () => void; onTask: () => void; onEvent: () => void;
+  onNoteLink: () => void; onDrawing: () => void; onTask: () => void; onEvent: () => void;
 }
 
 const c = (e: Editor) => e.chain().focus();
@@ -44,6 +44,7 @@ export function slashItems(actions: () => SlashActions): SlashItem[] {
     { id: 'imagem', label: 'Imagem', icon: '🖼️', group: 'Inserir', words: 'foto fotografia', run: act('onImage') },
     { id: 'ficheiro', label: 'Ficheiro / PDF', icon: '📎', group: 'Inserir', words: 'anexo documento video', run: act('onFile') },
     { id: 'digitalizar', label: 'Fotografia / digitalizar', icon: '📷', group: 'Inserir', words: 'camara scan foto', run: act('onCamera') },
+    { id: 'desenho', label: 'Desenho', icon: '✏️', group: 'Inserir', words: 'desenhar esboco caneta mao sketch rabisco', run: act('onDrawing') },
     { id: 'audio', label: 'Gravação de áudio', icon: '🎙️', group: 'Inserir', words: 'voz gravar microfone', run: act('onAudio') },
     { id: 'ditado', label: 'Ditado', icon: '🗣️', group: 'Inserir', words: 'voz falar', run: act('onDictate') },
     { id: 'ligacao', label: 'Ligação para nota', icon: '🔗', group: 'Inserir', words: 'link', run: act('onNoteLink') },

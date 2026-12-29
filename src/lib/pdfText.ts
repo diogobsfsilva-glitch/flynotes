@@ -65,7 +65,9 @@ export async function indexPdf(id: string, blob?: Blob) {
   }
   const text = await extractPdfText(buf);
   const cur = await db.files.get(id);
-  if (cur) await put('files', { ...cur, ocrText: text || ' ', textIndexed: 1 } as any);
+  // O que se escreve por cima de um PDF também se pode procurar
+  const typed = (cur?.annot?.shapes || []).map((s) => s.s).filter(Boolean).join('\n');
+  if (cur) await put('files', { ...cur, ocrText: [text, typed].filter(Boolean).join('\n') || ' ', textIndexed: 1 } as any);
 }
 
 let running = false;

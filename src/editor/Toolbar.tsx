@@ -19,6 +19,7 @@ export interface ToolbarActions {
   onCamera: () => void;
   onAudio: () => void;
   onNoteLink: () => void;
+  onDrawing: () => void;
   onDictate: () => void;
   dictating: boolean;
   onTask: () => void;
@@ -175,6 +176,7 @@ export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarA
           { label: 'Imagem', icon: 'image', onClick: actions.onImage },
           { label: 'Ficheiro / PDF', icon: 'clip', onClick: actions.onFile },
           { label: 'Fotografia / digitalizar', icon: 'camera', onClick: actions.onCamera },
+          { label: 'Desenho', icon: 'draw', onClick: actions.onDrawing },
           { label: 'Gravação de áudio', icon: 'mic', onClick: actions.onAudio },
           { label: 'Ligação para nota', icon: 'note', onClick: actions.onNoteLink },
           { divider: true },
