@@ -1239,3 +1239,48 @@ body:has(.an) .toasts { bottom: calc(120px + var(--safe-b)); }
   /* O nome do ficheiro fica com uma linha só para ele */
   .file-card-head { flex-wrap: wrap; row-gap: 6px; } .file-card-info { flex: 1 1 calc(100% - 50px); }
 }
+
+/* ---------- Letra, vista compacta, índice, fórmulas, cálculos e emojis ---------- */
+.prose { font-family: var(--note-font, inherit); }
+.compact .prose:not(.small) { line-height: 1.38; }
+.compact .prose p { margin-bottom: 0.18em; }
+.compact .prose h1, .compact .prose h2, .compact .prose h3 { margin: 0.55em 0 0.2em; }
+.compact .prose ul, .compact .prose ol { margin-bottom: 0.25em; }
+.compact .prose li p { margin: 0; }
+.compact .prose td, .compact .prose th { padding: 3px 8px; }
+.compact .prose td p, .compact .prose th p { margin: 0; }
+.compact .prose hr { margin: 0.7em 0; }
+.daily-opts { margin: 0 0 14px 26px; }
+
+.note-toc { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); padding: 10px 12px; margin: 10px 0; user-select: none; }
+.note-toc.ProseMirror-selectednode { outline: 2px solid var(--accent); }
+.note-toc-head { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; padding: 0 8px 4px; }
+.note-toc-item { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 5px 8px; border-radius: 6px; font: inherit; font-size: .94em; color: var(--text); cursor: pointer; }
+.note-toc-item:hover { background: var(--bg-3); color: var(--accent); }
+.note-toc-item.l2 { padding-left: 26px; }
+.note-toc-item.l3 { padding-left: 44px; color: var(--text-2); }
+
+.math { cursor: pointer; border-radius: 4px; }
+.math:hover { background: var(--bg-2); }
+.math.ProseMirror-selectednode { outline: 2px solid var(--accent); }
+.block-math { text-align: center; margin: 10px 0; padding: 6px; overflow-x: auto; overflow-y: hidden; }
+.block-math .katex-display { margin: 0; }
+.math-view { min-height: 74px; display: grid; place-items: center; overflow: auto; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; background: var(--bg-2); }
+.math-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; resize: vertical; width: 100%; }
+.math-samples { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+
+.calc { display: inline-block; font-weight: 600; font-variant-numeric: tabular-nums; border-bottom: 1px dotted var(--accent); cursor: pointer; min-width: 1em; }
+.calc.filtered { color: var(--accent); }
+.calc.ProseMirror-selectednode { outline: 2px solid var(--accent); border-radius: 3px; }
+.calc-ops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.calc-ops .choice { padding: 9px 12px; }
+.calc-ops .choice.on { border-color: var(--accent); background: var(--accent-soft); }
+.calc-ops .choice-icon { font-size: 18px; width: 22px; text-align: center; }
+.calc-res { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.emoji-pop { overflow-y: auto; }
+.emoji-pop .slash-icon { font-size: 19px; }
+@media (max-width: 560px) {
+  .calc-ops { grid-template-columns: 1fr; }
+  .calc-dir button { padding: 7px 9px; }
+  .math-code { font-size: 16px; }
+}

@@ -45,6 +45,8 @@ export function toMarkdown(root: any, links: MarkdownLinks): string {
       }
       case 'div':
         if (el.getAttribute('data-type') === 'callout') return `${el.getAttribute('data-icon') || ''} ${kids()}`.trim().split('\n').map((l) => ('> ' + l).trimEnd()).join('\n') + '\n\n';
+        if (el.getAttribute('data-type') === 'block-math') return `$$${el.getAttribute('data-latex') || ''}$$\n\n`;
+        if (el.getAttribute('data-type') === 'toc') return Array.from(root.querySelectorAll('h1, h2, h3') as any[]).filter((h) => (h.textContent || '').trim()).map((h) => `${'  '.repeat(+h.tagName[1] - 1)}- ${h.textContent.trim()}\n`).join('') + '\n';
         if (el.getAttribute('data-type') === 'file') return `[📎 ${el.getAttribute('data-name')}](${links.file(el.getAttribute('data-id') || '')})\n\n`;
         return kids();
       default: return kids();

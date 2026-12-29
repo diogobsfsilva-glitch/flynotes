@@ -20,6 +20,8 @@ A FlyNotes é uma aplicação de notas pessoal, de código aberto e **totalmente
 - **Notas com editor completo** — títulos, listas, caixas de verificação, tabelas, realce, cores, código, ligações entre notas, datas, modelos prontos a usar. Escreva `/` para inserir qualquer coisa sem ir aos menus: caixas de destaque, secções que abrem e fecham, quebras de página. As tabelas largas podem ter colunas fixas e as imagens podem ter texto à volta.
 - **Anexos dentro da nota** — imagens, PDF, vídeo, gravações de voz e ficheiros, com tamanho ajustável. O texto de PDF e de imagens digitalizadas fica pesquisável. Pode juntar, separar, reordenar e rodar as páginas dos PDF sem sair da nota. As listas usam miniaturas leves, para abrirem depressa no telemóvel.
 - **Anotar imagens e PDF, desenhos à mão** — caneta, marcador, setas, formas, texto, borracha e recorte de imagens. O original fica sempre guardado e as anotações podem ser mudadas mais tarde.
+- **Cálculos nas tabelas, fórmulas e índice** — somar, multiplicar ou fazer a média de colunas e linhas, com o resultado a atualizar-se sozinho (e a respeitar o filtro); fórmulas em LaTeX; índice da nota com um toque; emojis ao escrever `:` e uma palavra.
+- **Nota diária** — uma nota nova por dia, no caderno e com o modelo que escolher. Também pode escolher o tipo de letra das notas e uma vista compacta.
 - **Organização** — cadernos agrupados em stacks, etiquetas com cores e hierarquia (tabela, grupos, filtros e edição em lote), atalhos, notas fixadas, arrastar e largar (também no telemóvel).
 - **Pesquisa** — instantânea, sem acentos, com operadores como `tag:`, `notebook:`, `intitle:`, `todo:`, `created:`.
 - **Tarefas, lembretes e calendário** — com prazos, prioridades, repetição, eventos repetidos (diários, semanais, mensais e anuais), notificações no telemóvel e ligação a calendários Google/Outlook/iCloud (leitura).
@@ -136,7 +138,7 @@ A FlyNotes é gratuita e vai continuar a ser. Se lhe for útil e quiser ajudar a
 
 Distribuída sob a [licença MIT](LICENSE): pode usar, alterar e redistribuir livremente, sem garantias.
 
-A FlyNotes é um projeto independente. **Não tem qualquer ligação à Evernote Corporation**; "Evernote" é uma marca do respetivo titular, referida apenas para indicar a compatibilidade de importação de ficheiros `.enex`. A extensão inclui o [Readability.js](extension/THIRD-PARTY.md) (licença Apache 2.0).
+A FlyNotes é um projeto independente. **Não tem qualquer ligação à Evernote Corporation**; "Evernote" é uma marca do respetivo titular, referida apenas para indicar a compatibilidade de importação de ficheiros `.enex`. A extensão inclui o [Readability.js](extension/THIRD-PARTY.md) (licença Apache 2.0). A lista de emojis vem do [Emojibase](https://emojibase.dev) (licença MIT).
 
 ---
 
@@ -151,6 +153,8 @@ A FlyNotes é um projeto independente. **Não tem qualquer ligação à Evernote
 - **Rich notes** — headings, lists, checklists, tables, highlights, colours, code blocks, links between notes, dates and 70+ ready-made templates.
 - **Attachments inside the note** — images, PDFs, video, voice recordings and files, all resizable. Text inside PDFs and scanned images becomes searchable.
 - **Annotate images and PDFs, freehand drawings** — pen, highlighter, arrows, shapes, text, eraser and image cropping. The original is always kept and annotations stay editable.
+- **Table calculations, formulas and table of contents** — sum, multiply or average columns and rows with results that update themselves (and respect the filter); LaTeX formulas; an in-note table of contents; emoji by typing `:` and a (Portuguese) word.
+- **Daily note** — a new note every day, in the notebook and with the template you choose. Default note font and a compact view too.
 - **Organisation** — notebooks grouped into stacks, coloured and nested tags (table, groups, filters and bulk editing), shortcuts, pinned notes, drag and drop (on phones too).
 - **Search** — instant, accent-insensitive, with Evernote-style operators such as `tag:`, `notebook:`, `intitle:`, `todo:` and `created:`.
 - **Tasks, reminders and calendar** — due dates, priorities, recurrence, push notifications, and read-only Google / Outlook / iCloud calendar feeds.

@@ -1,7 +1,9 @@
 import { useEditorState, type Editor } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon, Menu, askText, chooseDialog, toast, type MenuItem } from '../ui';
-import { sortTable, setTableFilter, getTableFilter, setTableAttrs, columnsToCursor } from './tables';
+import { equalColumns, sortTable, setTableFilter, getTableFilter, setTableAttrs, columnsToCursor } from './tables';
+import { FONTS, fontByCss, fontOf } from './fonts';
+import { useSettings } from '../hooks';
 
 async function chooseColor(title: string): Promise<string | null | undefined> {
   const v = await chooseDialog(title, [{ value: '__none', label: 'Sem cor (padrão)', icon: '⬜' }, ...CELL_COLORS.map(([l, c]) => ({ value: c, label: l, icon: '■' }))]);
@@ -20,13 +22,15 @@ export interface ToolbarActions {
   onAudio: () => void;
   onNoteLink: () => void;
   onDrawing: () => void;
+  onFormula: () => void;
+  onEmoji: () => void;
+  onCalc: () => void;
   onDictate: () => void;
   dictating: boolean;
   onTask: () => void;
   onEvent: () => void;
 }
 
-const FONTS: [string, string | null][] = [['Sans Serif', null], ['Serif', 'Georgia, "Times New Roman", serif'], ['Monoespaçada', 'ui-monospace, Menlo, Consolas, monospace'], ['Manuscrita', '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive']];
 const NUM_SIZES = [10, 12, 14, 15, 16, 18, 20, 24, 30, 36];
 
 export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarActions }) {
@@ -61,6 +65,11 @@ export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarA
     }),
   });
   const c = () => editor.chain().focus();
+  const std = fontOf(useSettings().noteFont);
+  const fontItems = [
+    { label: `Padrão (${std.label})`, checked: !s.font, onClick: () => c().unsetFontFamily().run() },
+    ...FONTS.map((f) => ({ label: f.label, checked: !!s.font && fontByCss(s.font) === f, onClick: () => c().setFontFamily(f.css).run() })),
+  ];
   // Barra adaptável: quando falta espaço, os grupos menos usados passam para o menu «⋯».
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
@@ -104,7 +113,7 @@ export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarA
     ...(hide.color ? [header('Texto'), { label: 'Rasurado', checked: s.strike, onClick: () => c().toggleStrike().run() }, ...HIGHLIGHTS.slice(0, 4).map(([label, col]) => ({ label: 'Realce ' + label.toLowerCase(), swatch: col, onClick: () => c().toggleHighlight({ color: col }).run() })), { label: 'Sem realce', onClick: () => c().unsetHighlight().run() }, ...COLORS.slice(0, 7).map(([label, col]) => ({ label: 'Cor ' + label.toLowerCase(), swatch: col, onClick: () => c().setColor(col).run() })), { label: 'Cor padrão', onClick: () => c().unsetColor().run() }, { divider: true }] : []),
     ...(hide.lists ? [header('Listas'), { label: 'Lista numerada', checked: s.ordered, onClick: () => c().toggleOrderedList().run() }, { label: 'Lista de verificação', icon: 'checkCircle', checked: s.task, onClick: () => c().toggleTaskList().run() }, { divider: true }] : []),
     ...(hide.indent ? [header('Parágrafo'), { label: 'Diminuir avanço', icon: 'outdent', onClick: () => c().outdent().run() }, { label: 'Aumentar avanço', icon: 'indent', onClick: () => c().indent().run() }, { label: 'Alinhar à esquerda', icon: 'alignLeft', onClick: () => c().setTextAlign('left').run() }, { label: 'Centrar', icon: 'alignCenter', onClick: () => c().setTextAlign('center').run() }, { label: 'Alinhar à direita', icon: 'alignRight', onClick: () => c().setTextAlign('right').run() }, { divider: true }] : []),
-    ...(hide.font ? [header('Tipo de letra'), ...FONTS.map(([label, fam]) => ({ label, checked: fam ? !!s.font && s.font.startsWith(fam.split(',')[0]) : !s.font, onClick: () => (fam ? c().setFontFamily(fam).run() : c().unsetFontFamily().run()) })), { divider: true }, header('Tamanho'), { label: 'Padrão', checked: !s.size, onClick: () => c().unsetFontSize().run() }, ...[12, 14, 16, 20, 24].map((n) => ({ label: String(n), checked: s.size === n + 'px', onClick: () => c().setFontSize(n + 'px').run() }))] : []),
+    ...(hide.font ? [header('Tipo de letra'), ...fontItems, { divider: true }, header('Tamanho'), { label: 'Padrão', checked: !s.size, onClick: () => c().unsetFontSize().run() }, ...[12, 14, 16, 20, 24].map((n) => ({ label: String(n), checked: s.size === n + 'px', onClick: () => c().setFontSize(n + 'px').run() }))] : []),
   ];
   while (overflow.length && overflow[overflow.length - 1].divider) overflow.pop();
   const B = ({ on, icon, title, run, label }: { on?: boolean; icon?: string; title: string; run: () => void; label?: string }) => (
@@ -143,8 +152,8 @@ export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarA
           { label: 'Título 3', checked: s.h3, onClick: () => c().toggleHeading({ level: 3 }).run() },
         ]} />}
       {!hide.font && <>
-      <Menu align="left" trigger={<button type="button" className="tb-btn tb-select tb-font" title="Tipo de letra" onMouseDown={(e) => e.preventDefault()}>{(FONTS.find(([, f]) => f && s.font && s.font.startsWith(f.split(',')[0])) || FONTS[0])[0]} <Icon name="chevronDown" size={14} /></button>}
-        items={FONTS.map(([label, fam]) => ({ label, checked: fam ? !!s.font && s.font.startsWith(fam.split(',')[0]) : !s.font, onClick: () => (fam ? c().setFontFamily(fam).run() : c().unsetFontFamily().run()) }))} />
+      <Menu align="left" trigger={<button type="button" className="tb-btn tb-select tb-font" title="Tipo de letra" onMouseDown={(e) => e.preventDefault()}>{((s.font && fontByCss(s.font)) || std).label} <Icon name="chevronDown" size={14} /></button>}
+        items={fontItems} />
       <Menu align="left" trigger={<button type="button" className="tb-btn tb-select tb-size" title="Tamanho da letra" onMouseDown={(e) => e.preventDefault()}>{s.size ? s.size.replace('px', '') : '—'} <Icon name="chevronDown" size={14} /></button>}
         items={[{ label: 'Tamanho padrão', checked: !s.size, onClick: () => c().unsetFontSize().run() }, { divider: true }, ...NUM_SIZES.map((n) => ({ label: String(n), checked: s.size === n + 'px', onClick: () => c().setFontSize(n + 'px').run() }))]} />
       </>}
@@ -181,6 +190,9 @@ export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarA
           { label: 'Ligação para nota', icon: 'note', onClick: actions.onNoteLink },
           { divider: true },
           { label: 'Tabela', icon: 'table', onClick: () => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+          { label: 'Índice da nota', icon: 'list', onClick: () => c().insertToc().run() },
+          { label: 'Fórmula', icon: 'formula', onClick: actions.onFormula },
+          { label: 'Emoji (ou escreva : e uma palavra)', icon: 'smile', onClick: actions.onEmoji },
           { label: 'Bloco de código', icon: 'code', onClick: () => c().toggleCodeBlock().run() },
           { label: 'Citação', icon: 'quote', onClick: () => c().toggleBlockquote().run() },
           { label: 'Caixa de destaque', icon: 'info', checked: s.callout, onClick: () => (s.callout ? c().unsetCallout().run() : c().setCallout().run()) },
@@ -204,11 +216,13 @@ export function Toolbar({ editor, actions }: { editor: Editor; actions: ToolbarA
               if (q !== null) setTableFilter(editor, q.trim() || null);
             } },
             ...(getTableFilter(editor) ? [{ label: 'Remover filtro', icon: 'close', onClick: () => setTableFilter(editor, null) }] : []),
+            { label: 'Cálculo (somar, média…)', icon: 'formula', onClick: actions.onCalc },
             { divider: true },
             { label: 'Linha acima', onClick: () => c().addRowBefore().run() },
             { label: 'Linha abaixo', onClick: () => c().addRowAfter().run() },
             { label: 'Coluna à esquerda', onClick: () => c().addColumnBefore().run() },
             { label: 'Coluna à direita', onClick: () => c().addColumnAfter().run() },
+            { label: 'Colunas com a mesma largura', icon: 'columns', onClick: () => equalColumns(editor) },
             { label: 'Juntar / separar células', onClick: () => c().mergeOrSplit().run() },
             { divider: true },
             { label: 'Linha de cabeçalho (topo)', onClick: () => c().toggleHeaderRow().run() },

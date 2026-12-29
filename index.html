@@ -19,6 +19,7 @@
         document.documentElement.dataset.accent = JSON.parse(localStorage.getItem('fn:accent') || '"evernote"');
         var f = JSON.parse(localStorage.getItem('fn:fontSize') || '16');
         document.documentElement.style.setProperty('--editor-font', f + 'px');
+        if (localStorage.getItem('fn:compact') === 'true') document.documentElement.classList.add('compact');
       } catch (e) {}
     </script>
   </head>

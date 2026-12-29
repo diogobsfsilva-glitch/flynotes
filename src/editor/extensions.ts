@@ -1,4 +1,4 @@
-import { Node, mergeAttributes, Extension } from '@tiptap/core';
+import { Node, mergeAttributes, Extension, type Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { CodeBlock } from '@tiptap/extension-code-block';
 import { TaskList } from '@tiptap/extension-task-list';
@@ -16,6 +16,10 @@ import { createAudioPlayer } from './audioPlayer';
 import { StyledTable, TableFilter, TableFreeze, ResizableTableView } from './tables';
 import { flyBlocks } from './blocks';
 import { SlashCommands, type SlashOptions } from './slash';
+import { EmojiSuggest } from './emoji';
+import { NoteToc } from './toc';
+import { InlineMath, BlockMath } from './math';
+import { TableCalc } from './calc';
 import { DateMention } from './dateMention';
 import { TagSuggest, type TagSuggestOptions } from './tagSuggest';
 import { FindInNote } from './find';
@@ -425,7 +429,7 @@ const cellBg = {
   },
 };
 
-export function buildExtensions(placeholder = 'Comece a escrever, ou / para inserir…', tagSuggest?: TagSuggestOptions, more: { slash?: SlashOptions; chooseCallout?: (current: string) => Promise<string | null>; noteId?: string } = {}) {
+export function buildExtensions(placeholder = 'Comece a escrever, ou / para inserir…', tagSuggest?: TagSuggestOptions, more: { slash?: SlashOptions; chooseCallout?: (current: string) => Promise<string | null>; noteId?: string; editFormula?: (editor: Editor, pos: number) => void; editCalc?: (editor: Editor, pos: number) => void } = {}) {
   return [
     StarterKit.configure({
       codeBlock: false, // substituído por ResizableCodeBlock
@@ -437,6 +441,11 @@ export function buildExtensions(placeholder = 'Comece a escrever, ou / para inse
     StyledTable.configure({ resizable: true, View: ResizableTableView as any }),
     TableFilter,
     TableFreeze,
+    TableCalc.configure({ edit: more.editCalc }),
+    InlineMath.configure({ edit: more.editFormula }),
+    BlockMath.configure({ edit: more.editFormula }),
+    NoteToc,
+    EmojiSuggest,
     ...flyBlocks(more.chooseCallout),
     ...(more.slash ? [SlashCommands.configure(more.slash)] : []),
     DateMention,

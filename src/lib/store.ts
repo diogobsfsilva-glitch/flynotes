@@ -284,6 +284,10 @@ export interface Settings {
   pinnedNoteId?: string | null;
   ocr?: boolean;
   userName?: string;
+  /** Uma nota por dia, criada sozinha. `template`: identificador do modelo (os da pessoa começam por «m:»). */
+  dailyNote?: { on?: boolean; notebookId?: string; template?: string };
+  /** Tipo de letra predefinido das notas (editor/fonts). */
+  noteFont?: string;
   /** Comandos «/» marcados com estrela. */
   slashFavourites?: string[];
   calendars?: CalendarSub[];

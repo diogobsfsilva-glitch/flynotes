@@ -26,6 +26,7 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
   const [mode] = useLocalPref<string>('mode', 'snippets');
   const [sort] = useLocalPref<string>('sort', 'updated');
   const [theme] = useLocalPref<string>('theme', 'system');
+  const [compact] = useLocalPref<boolean>('compact', false);
   const [sideTheme] = useLocalPref<string>('sidebarTheme', 'dark');
   const desktop = window.flynotesDesktop;
   const [desktopVersion, setDesktopVersion] = useState('');
@@ -118,6 +119,7 @@ export function MenuBar({ onLogout, onToggleSidebar }: { onLogout: () => void; o
       { divider: true },
       { label: 'Mostrar/ocultar barra lateral', icon: 'menu', onClick: onToggleSidebar },
       { label: 'Barra lateral clara', checked: sideTheme === 'light', onClick: () => setLocalPref('sidebarTheme', sideTheme === 'light' ? 'dark' : 'light') },
+      { label: 'Notas compactas (menos espaço)', checked: compact, onClick: () => setLocalPref('compact', !compact) },
       { label: 'Tema claro', icon: 'sun', checked: theme === 'light', onClick: () => setTheme('light') },
       { label: 'Tema escuro', icon: 'moon', checked: theme === 'dark', onClick: () => setTheme('dark') },
       { label: 'Tema automático', checked: theme === 'system', onClick: () => setTheme('system') },

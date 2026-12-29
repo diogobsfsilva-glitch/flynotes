@@ -1,4 +1,5 @@
 // Paleta de comandos (Ctrl+P): saltar para qualquer nota, caderno, etiqueta, vista ou ação.
+import { todayNote } from '../lib/daily';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, editedOf } from '../lib/db';
@@ -27,6 +28,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const go = (fn: () => void) => () => { onClose(); fn(); };
     const actions: Cmd[] = [
       { id: 'a-note', group: 'Ações', label: 'Nova nota', icon: 'plus', hint: 'Ctrl+Alt+N', run: go(async () => { const n = await createNote(); navigate('notes', n.id); }) },
+      { id: 'a-today', group: 'Ações', label: 'Nota de hoje', icon: 'calendar', run: go(async () => openNote(await todayNote())) },
       { id: 'a-tpl', group: 'Ações', label: 'Nova nota a partir de modelo', icon: 'template', run: go(async () => { const t = await pickTemplate(); if (t) { const n = await createNote(t); navigate('notes', n.id); } }) },
       { id: 'a-task', group: 'Ações', label: 'Nova tarefa', icon: 'checkCircle', run: go(async () => editTask(await createTask({ title: '' }))) },
       { id: 'a-event', group: 'Ações', label: 'Novo evento no calendário', icon: 'calendar', run: go(() => navigate('calendar')) },

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { setFind, findStep, findInfo, replaceCurrent, replaceAll } from './find';
-import { openSections } from './blocks';
+import { goHeading, headingsOf } from './toc';
 import { useLocalPref } from '../hooks';
 import { Icon, Modal, showModal, askText, toast } from '../ui';
 
@@ -44,13 +44,7 @@ export function FindBar({ editor, initial, onClose }: { editor: Editor; initial:
 export function TocButton({ editor, noteId, scrollEl }: { editor: Editor; noteId: string; scrollEl: HTMLElement | null }) {
   const headings = useEditorState({
     editor,
-    selector: ({ editor: e }) => {
-      // i = ordem entre todos os títulos da nota, também os que estão dentro de caixas e secções
-      const out: { level: number; text: string; i: number }[] = [];
-      let i = 0;
-      e.state.doc.descendants((n) => { if (n.type.name === 'heading') { if (n.textContent.trim()) out.push({ level: n.attrs.level, text: n.textContent, i }); i++; } return !n.isTextblock; });
-      return out;
-    },
+    selector: ({ editor: e }) => headingsOf(e.state.doc),
     equalityFn: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
   const [open, setOpen] = useState(false);
@@ -64,9 +58,7 @@ export function TocButton({ editor, noteId, scrollEl }: { editor: Editor; noteId
   }, [scrollEl, open]);
   if (!headings || headings.length < 2) return null;
   const go = (i: number) => {
-    const el = editor.view.dom.querySelectorAll('h1, h2, h3')[i] as HTMLElement | undefined;
-    openSections(el);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    goHeading(editor, i);
     setOpen(false);
   };
   return (

@@ -25,3 +25,11 @@ test('Markdown: listas, tarefas, tabelas, destaques e anexos', () => {
   assert.equal(md('<div data-type="file" data-id="f1" data-name="a.pdf"></div>'), '[📎 a.pdf](anexo:f1)\n');
   assert.equal(md(''), '\n');
 });
+
+test('Markdown: índice, fórmulas e resultados de tabelas', () => {
+  const out = md('<h1>Vendas</h1><h2>Lisboa</h2><div data-type="toc"></div><p>Dá <span data-type="inline-math" data-latex="x^2">$x^2$</span></p><div data-type="block-math" data-latex="\\frac{a}{b}">$$\\frac{a}{b}$$</div><table><tbody><tr><th>Qtd</th></tr><tr><td><p><span data-type="calc" data-op="soma" data-dir="col">14</span></p></td></tr></tbody></table>');
+  assert.match(out, /- Vendas\n {2}- Lisboa/);
+  assert.match(out, /Dá \$x\^2\$/);
+  assert.match(out, /\$\$\\frac\{a\}\{b\}\$\$/);
+  assert.match(out, /\| 14 \|/);
+});

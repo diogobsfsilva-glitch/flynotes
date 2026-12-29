@@ -18,7 +18,9 @@ import { MenuBar } from './components/MenuBar';
 import { CommandPalette } from './components/CommandPalette';
 import { TabBar } from './components/TabBar';
 import { ShortcutsView, FilesView, TemplatesView } from './components/ExtraViews';
-import { useLocalPref } from './hooks';
+import { useLocalPref, useSettings } from './hooks';
+import { autoDaily } from './lib/daily';
+import { fontOf } from './editor/fonts';
 import { editTask } from './components/NoteEditor';
 import { Icon, Logo, Toasts, toast, useMedia, chooseDialog, confirmDialog } from './ui';
 import { pickTemplate } from './components/pickers';
@@ -109,6 +111,24 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       createNote().then((n) => navigate('notes', n.id, undefined, true));
     }
   }, []); // eslint-disable-line
+
+  // Letra e espaçamento das notas
+  const font = useSettings().noteFont;
+  const [compact] = useLocalPref<boolean>('compact', false);
+  useEffect(() => { document.documentElement.style.setProperty('--note-font', font ? fontOf(font).css : 'inherit'); }, [font]);
+  useEffect(() => { document.documentElement.classList.toggle('compact', compact); }, [compact]);
+  // Nota diária: ao abrir, ao voltar à aplicação e depois da meia-noite com ela aberta
+  useEffect(() => {
+    const go = () => {
+      if (document.visibilityState !== 'visible') return;
+      autoDaily().then((n) => { if (n) toast('A nota de hoje está pronta', { label: 'Abrir', fn: () => openNote(n.id) }, 8000); }).catch((e) => console.warn('Nota diária', e));
+    };
+    const first = setTimeout(go, 1500);
+    const t = setInterval(go, 60000);
+    document.addEventListener('visibilitychange', go);
+    window.addEventListener('fn:daily', go);
+    return () => { clearTimeout(first); clearInterval(t); document.removeEventListener('visibilitychange', go); window.removeEventListener('fn:daily', go); };
+  }, []);
 
   useReminders();
   useShortcuts();

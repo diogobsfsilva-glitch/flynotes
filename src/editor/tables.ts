@@ -3,7 +3,8 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { Table, TableView } from '@tiptap/extension-table';
-import { TableMap } from '@tiptap/pm/tables';
+import { CellSelection, TableMap } from '@tiptap/pm/tables';
+import { cellAround, filterKey, hiddenRow, isTotalRow, parseValue, plainCell } from './tableText';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Editor } from '@tiptap/react';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -105,25 +106,49 @@ export class ResizableTableView extends TableView {
     let d = $pos.depth;
     while (d > 0 && $pos.node(d).type.name !== 'table') d--;
     if (d === 0 && $pos.node(0).type.name !== 'table') return;
-    const table = $pos.node(d);
-    const start = $pos.start(d);
-    const map = TableMap.get(table);
-    const tr = view.state.tr;
-    const seen = new Set<number>();
-    for (const cellPos of map.map) {
-      if (seen.has(cellPos)) continue;
-      seen.add(cellPos);
-      const cell = table.nodeAt(cellPos);
-      if (!cell) continue;
-      const col = map.colCount(cellPos);
-      const span = cell.attrs.colspan || 1;
-      const colwidth = widths ? Array.from({ length: span }, (_, i) => widths[col + i] || 40) : null;
-      tr.setNodeMarkup(start + cellPos, undefined, { ...cell.attrs, colwidth });
-    }
-    if (tr.docChanged) view.dispatch(tr);
+    setColWidths(view, $pos.node(d), $pos.start(d), widths);
   }
   stopEvent(e: Event) { return this.rail.contains(e.target as Node); }
   destroy() { this.ro?.disconnect(); }
+}
+
+function setColWidths(view: EditorView, table: PMNode, start: number, widths: number[] | null) {
+  const map = TableMap.get(table);
+  const tr = view.state.tr;
+  for (const cellPos of new Set(map.map)) {
+    const cell = table.nodeAt(cellPos);
+    if (!cell) continue;
+    const col = map.colCount(cellPos);
+    const colwidth = widths ? Array.from({ length: cell.attrs.colspan || 1 }, (_, i) => widths[col + i] || 40) : null;
+    tr.setNodeMarkup(start + cellPos, undefined, { ...cell.attrs, colwidth });
+  }
+  if (tr.docChanged) view.dispatch(tr);
+}
+
+/** Colunas com a mesma largura: as selecionadas ou, sem várias selecionadas, a tabela toda. */
+export function equalColumns(editor: Editor) {
+  const { state, view } = editor;
+  const at = cellAround(state);
+  if (!at) return;
+  const { table, start, map } = at;
+  let from = 0, to = map.width;
+  if (state.selection instanceof CellSelection) {
+    const r = map.rectBetween(state.selection.$anchorCell.pos - start, state.selection.$headCell.pos - start);
+    if (r.right - r.left > 1) { from = r.left; to = r.right; }
+  }
+  if (from === 0 && to === map.width) {
+    let sized = false;
+    table.descendants((c) => { if (c.attrs.colwidth) sized = true; return !sized; });
+    if (!sized) return; // já dividem a largura da nota por igual
+  }
+  const dom = view.nodeDOM(start - 1) as HTMLElement | null;
+  const total = dom?.querySelector('table')?.offsetWidth || map.width * 120;
+  const cols = Array.from(dom?.querySelectorAll('colgroup col') || [], (c) => c.getBoundingClientRect().width);
+  const sum = cols.reduce((a, b) => a + b, 0);
+  const widths = Array.from({ length: map.width }, (_, i) => (sum > 10 ? ((cols[i] || 0) / sum) * total : total / map.width));
+  const each = widths.slice(from, to).reduce((a, b) => a + b, 0) / (to - from);
+  setColWidths(view, table, start, widths.map((w, i) => Math.max(40, Math.round(i >= from && i < to ? each : w))));
+  view.focus();
 }
 
 /** Tabela com atributos de borda (cor e estilo). */
@@ -163,23 +188,6 @@ export function currentTable(editor: Editor): { node: PMNode; pos: number; col: 
   return null;
 }
 
-function parseValue(text: string): { kind: 'num' | 'date' | 'text'; v: number | string } {
-  const t = text.trim();
-  const date = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
-  if (date) {
-    const y = +date[3] < 100 ? 2000 + +date[3] : +date[3];
-    return { kind: 'date', v: new Date(y, +date[2] - 1, +date[1]).getTime() };
-  }
-  const iso = t.match(/^\d{4}-\d{2}-\d{2}/);
-  if (iso) return { kind: 'date', v: Date.parse(t) };
-  const num = t.replace(/[€$%\s]/g, '');
-  if (/^-?[\d.]+(,\d+)?$/.test(num) || /^-?\d+(\.\d+)?$/.test(num)) {
-    const n = /,\d+$/.test(num) || /\.\d{3}/.test(num) ? Number(num.replace(/\./g, '').replace(',', '.')) : Number(num);
-    if (Number.isFinite(n)) return { kind: 'num', v: n };
-  }
-  return { kind: 'text', v: t.toLowerCase() };
-}
-
 /** Ordena as linhas da tabela pela coluna onde está o cursor (mantém a linha de cabeçalho no topo). */
 export function sortTable(editor: Editor, dir: 'asc' | 'desc') {
   const t = currentTable(editor);
@@ -188,8 +196,9 @@ export function sortTable(editor: Editor, dir: 'asc' | 'desc') {
   t.node.forEach((r) => rows.push(r));
   const isHeader = (r: PMNode) => r.childCount > 0 && r.firstChild!.type.name === 'tableHeader' && Array.from({ length: r.childCount }).every((_, i) => r.child(i).type.name === 'tableHeader');
   const head = rows.length && isHeader(rows[0]) ? [rows[0]] : [];
-  const body = rows.slice(head.length);
-  const cellText = (r: PMNode) => (t.col < r.childCount ? r.child(t.col).textContent : '');
+  const totals = rows.slice(head.length).filter(isTotalRow); // os totais ficam no fim
+  const body = rows.slice(head.length).filter((r) => !isTotalRow(r));
+  const cellText = (r: PMNode) => (t.col < r.childCount ? plainCell(r.child(t.col)) : '');
   body.sort((a, b) => {
     const va = parseValue(cellText(a));
     const vb = parseValue(cellText(b));
@@ -200,7 +209,7 @@ export function sortTable(editor: Editor, dir: 'asc' | 'desc') {
     if (!cellText(b).trim()) return -1;
     return dir === 'asc' ? r : -r;
   });
-  const next = t.node.type.create(t.node.attrs, [...head, ...body]);
+  const next = t.node.type.create(t.node.attrs, [...head, ...body, ...totals]);
   editor.view.dispatch(editor.state.tr.replaceWith(t.pos, t.pos + t.node.nodeSize, next));
 }
 
@@ -246,8 +255,6 @@ export function setTableAttrs(editor: Editor, attrs: { frozenCols?: number | nul
 }
 
 // ---------- Filtro de linhas (apenas na vista; não altera o conteúdo) ----------
-const filterKey = new PluginKey<{ pos: number; query: string } | null>('tableFilter');
-
 export const TableFilter = Extension.create({
   name: 'tableFilter',
   addProseMirrorPlugins() {
@@ -269,12 +276,10 @@ export const TableFilter = Extension.create({
             if (!f || !f.query) return null;
             const table = state.doc.nodeAt(f.pos);
             if (!table || table.type.name !== 'table') return null;
-            const q = f.query.toLowerCase();
             const decos: Decoration[] = [];
             let offset = f.pos + 1;
             table.forEach((row, _o, i) => {
-              const header = i === 0 && row.firstChild?.type.name === 'tableHeader';
-              if (!header && !row.textContent.toLowerCase().includes(q)) decos.push(Decoration.node(offset, offset + row.nodeSize, { class: 'row-filtered' }));
+              if (hiddenRow(row, i, f.query)) decos.push(Decoration.node(offset, offset + row.nodeSize, { class: 'row-filtered' }));
               offset += row.nodeSize;
             });
             decos.push(Decoration.node(f.pos, f.pos + table.nodeSize, { 'data-filter': f.query }));

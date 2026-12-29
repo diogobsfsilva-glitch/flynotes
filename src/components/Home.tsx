@@ -1,3 +1,4 @@
+import { todayNote } from '../lib/daily';
 import { Thumb } from './Thumb';
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -32,6 +33,7 @@ export function Home() {
 
   const quick = async (kind: string) => {
     if (kind === 'note') { const n = await createNote(); navigate('notes', n.id); }
+    if (kind === 'today') openNote(await todayNote());
     if (kind === 'template') { const t = await pickTemplate(); if (t) { const n = await createNote(t); navigate('notes', n.id); } }
     if (kind === 'task') { const t = await createTask({ title: '' }); editTask(t); }
     if (kind === 'clip') navigate('clip');
@@ -52,6 +54,7 @@ export function Home() {
 
       <div className="quick-actions">
         <button className="quick" onClick={() => quick('note')}><Icon name="note" /> Nova nota</button>
+        <button className="quick" onClick={() => quick('today')}><Icon name="calendar" /> Nota de hoje</button>
         <button className="quick" onClick={() => quick('task')}><Icon name="checkCircle" /> Nova tarefa</button>
         <button className="quick" onClick={() => quick('template')}><Icon name="template" /> Modelo</button>
         <button className="quick" onClick={() => quick('clip')}><Icon name="globe" /> Recortar web</button>

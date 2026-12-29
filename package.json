@@ -1,6 +1,6 @@
 {
   "name": "flynotes",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "scripts": {
     "dev": "tsx server/dev.ts",
     "build": "vite build",
@@ -42,6 +42,7 @@
     "aws4fetch": "^1.0.20",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
+    "katex": "^0.19.4",
     "linkedom": "^0.18.15",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",

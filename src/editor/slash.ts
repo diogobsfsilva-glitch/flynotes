@@ -3,6 +3,7 @@ import { Extension, type Editor } from '@tiptap/core';
 import Suggestion from '@tiptap/suggestion';
 import { PluginKey } from '@tiptap/pm/state';
 import { CALLOUTS } from './blocks';
+import { placePop } from './pop';
 
 export interface SlashItem {
   id: string;
@@ -17,7 +18,7 @@ export interface SlashItem {
 }
 export interface SlashActions {
   onImage: () => void; onFile: () => void; onCamera: () => void; onAudio: () => void; onDictate: () => void;
-  onNoteLink: () => void; onDrawing: () => void; onTask: () => void; onEvent: () => void;
+  onNoteLink: () => void; onDrawing: () => void; onFormula: () => void; onEmoji: () => void; onTask: () => void; onEvent: () => void;
 }
 
 const c = (e: Editor) => e.chain().focus();
@@ -37,6 +38,7 @@ export function slashItems(actions: () => SlashActions): SlashItem[] {
     ...CALLOUTS.slice(1).map((k): SlashItem => ({ id: 'destaque-' + k.kind, label: `Destaque: ${k.label.toLowerCase()}`, icon: k.icon, group: 'Blocos', words: k.label, hidden: true, run: (e) => c(e).setCallout(k.kind).run() })),
     { id: 'seccao', label: 'Secção que abre e fecha', icon: '▸', group: 'Blocos', words: 'secao toggle esconder recolher expandir', run: (e) => c(e).setSection().run() },
     { id: 'tabela', label: 'Tabela', icon: '▦', group: 'Blocos', words: 'table grelha', run: (e) => c(e).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    { id: 'indice', label: 'Índice da nota', icon: '☰', group: 'Blocos', words: 'toc titulos sumario conteudos', run: (e) => c(e).insertToc().run() },
     { id: 'citacao', label: 'Citação', icon: '❝', group: 'Blocos', words: 'quote', run: (e) => c(e).toggleBlockquote().run() },
     { id: 'codigo', label: 'Bloco de código', icon: '</>', group: 'Blocos', words: 'code', run: (e) => c(e).toggleCodeBlock().run() },
     { id: 'linha', label: 'Linha divisória', icon: '—', group: 'Blocos', words: 'separador divisor', run: (e) => c(e).setHorizontalRule().run() },
@@ -45,6 +47,8 @@ export function slashItems(actions: () => SlashActions): SlashItem[] {
     { id: 'ficheiro', label: 'Ficheiro / PDF', icon: '📎', group: 'Inserir', words: 'anexo documento video', run: act('onFile') },
     { id: 'digitalizar', label: 'Fotografia / digitalizar', icon: '📷', group: 'Inserir', words: 'camara scan foto', run: act('onCamera') },
     { id: 'desenho', label: 'Desenho', icon: '✏️', group: 'Inserir', words: 'desenhar esboco caneta mao sketch rabisco', run: act('onDrawing') },
+    { id: 'formula', label: 'Fórmula', icon: '∑', group: 'Inserir', words: 'matematica latex equacao conta', run: act('onFormula') },
+    { id: 'emoji', label: 'Emoji', icon: '🙂', group: 'Inserir', words: 'smile carinha simbolo', run: act('onEmoji') },
     { id: 'audio', label: 'Gravação de áudio', icon: '🎙️', group: 'Inserir', words: 'voz gravar microfone', run: act('onAudio') },
     { id: 'ditado', label: 'Ditado', icon: '🗣️', group: 'Inserir', words: 'voz falar', run: act('onDictate') },
     { id: 'ligacao', label: 'Ligação para nota', icon: '🔗', group: 'Inserir', words: 'link', run: act('onNoteLink') },
@@ -139,19 +143,7 @@ export const SlashCommands = Extension.create<SlashOptions>({
             });
             el.querySelector('.slash-row.on')?.scrollIntoView({ block: 'nearest' });
           };
-          // Abaixo do cursor ou, se não couber (teclado do telemóvel aberto), acima
-          const place = () => {
-            if (!el || !rect) return;
-            const vv = window.visualViewport;
-            const top = vv?.offsetTop ?? 0;
-            const bottom = top + (vv?.height ?? innerHeight);
-            const below = bottom - rect.bottom - 14;
-            const above = rect.top - top - 14;
-            const up = below < 220 && above > below;
-            el.style.maxHeight = Math.max(120, Math.min(340, up ? above : below)) + 'px';
-            el.style.left = Math.max(8, Math.min(rect.left, innerWidth - el.offsetWidth - 8)) + 'px';
-            el.style.top = (up ? rect.top - el.offsetHeight - 6 : rect.bottom + 6) + 'px';
-          };
+          const place = () => { if (el && rect) placePop(el, rect); };
           const close = () => { el?.remove(); el = null; };
           // «10 / 20» é só texto: um espaço logo a seguir à barra não abre o menu
           const show = (p: any) => { query = p.query.trim(); list = /^\s/.test(p.query) ? [] : filterSlash(all, query, favs); pick = p.command; sel = 0; rect = p.clientRect?.(); draw(); place(); };

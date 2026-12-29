@@ -218,6 +218,11 @@ export interface ExportStats { missing: number }
 async function htmlToEnml(html: string, resources: string[], stats: ExportStats): Promise<string> {
   const doc = new DOMParser().parseFromString(`<div id="r">${html}</div>`, 'text/html');
   const root = doc.getElementById('r')!;
+  // Índice: vai como lista dos títulos
+  for (const toc of Array.from(root.querySelectorAll('div[data-type="toc"]'))) {
+    const heads = Array.from(root.querySelectorAll('h1, h2, h3')).filter((h) => h.textContent?.trim());
+    toc.innerHTML = heads.length ? `<b>Índice</b><ul>${heads.map((h) => `<li>${escapeHtml(h.textContent || '')}</li>`).join('')}</ul>` : '';
+  }
   // Tarefas -> en-todo, mantendo a formatação do texto e as subtarefas (com avanço)
   const convertTaskList = (ul: Element, depth: number): DocumentFragment => {
     const frag = doc.createDocumentFragment();
@@ -390,9 +395,9 @@ export function htmlToMarkdown(html: string): string {
   return toMarkdown(new DOMParser().parseFromString(html, 'text/html').body, { file: fileUrl, image: (src) => src });
 }
 
-export function noteToHtmlDocument(n: Note): string {
+export function noteToHtmlDocument(n: Note, font = 'system-ui,sans-serif'): string {
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${escapeHtml(n.title || 'Nota')}</title>
-<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;line-height:1.6;color:#222}
+<style>body{font-family:${font};max-width:760px;margin:40px auto;padding:0 16px;line-height:1.6;color:#222}
 img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px 10px}
 ul[data-type=taskList]{list-style:none;padding-left:4px}li[data-checked=true]{text-decoration:line-through;color:#888}
 li[data-type=taskItem]::before{content:'☐ '}li[data-checked=true]::before{content:'☑ '}

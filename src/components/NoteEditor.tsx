@@ -13,6 +13,9 @@ import { put, patch, saveNoteContent, trashNote, duplicateNote, toggleShortcut, 
 import { addFile, fileUrl, enhanceScan, downscaleImage } from '../lib/files';
 import { escapeHtml, debounce, relDate, uid, wordCount, download, safeFilename, dateTimeShort, htmlToText, norm } from '../lib/util';
 import { encryptText, decryptText, unlocked } from '../lib/crypto';
+import { readyToExport } from '../lib/exportHtml';
+import { fontOf } from '../editor/fonts';
+import { editCalc, editFormula } from './EditorDialogs';
 import { exportEnex, htmlToMarkdown, noteToHtmlDocument } from '../lib/enex';
 import { closeNote, navigate, openNote, useRoute } from '../lib/router';
 import { FindBar, TocButton, SelectionBubble } from '../editor/EditorExtras';
@@ -138,6 +141,8 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
       onPick: async (name) => { const t = await getOrCreateTag(name); await addTagsToNotes([note.id], [t.id]); toast(`Etiqueta “${t.name}” adicionada à nota`); },
     }, {
       noteId: note.id,
+      editFormula,
+      editCalc,
       slash: {
         actions: () => slashActions.current!,
         favourites: async () => (await getSettings()).slashFavourites || [],
@@ -303,6 +308,15 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
     onFile: () => fileInput.current?.click(),
     onCamera: () => cameraInput.current?.click(),
     onDrawing: async () => { if (editor) (await import('../editor/annotate')).newDrawing(editor, note.id); },
+    onFormula: () => { if (editor) editFormula(editor); },
+    onCalc: () => { if (editor) editCalc(editor); },
+    onEmoji: () => {
+      if (!editor) return;
+      const { $from } = editor.state.selection;
+      const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 1), $from.parentOffset, ' ', ' ');
+      editor.chain().focus().insertContent((before && before !== ' ' ? ' ' : '') + ':').run();
+      toast('Escreva uma palavra a seguir aos dois pontos, por exemplo :festa');
+    },
     onAudio: async () => {
       const r = await recordAudio();
       if (!r) return;
@@ -406,7 +420,7 @@ function EditorInner({ note, onBack }: { note: Note; onBack?: () => void }) {
     const n = { ...note, title, content: html };
     const fname = safeFilename(title || 'nota');
     if (kind === 'pdf') printNote(n);
-    if (kind === 'html') download(fname + '.html', noteToHtmlDocument(n), 'text/html');
+    if (kind === 'html') download(fname + '.html', noteToHtmlDocument({ ...n, content: await readyToExport(html) }, fontOf(settings.noteFont).css), 'text/html');
     if (kind === 'md') download(fname + '.md', `# ${title}\n\n` + htmlToMarkdown(html), 'text/markdown');
     if (kind === 'enex') download(fname + '.enex', await exportEnex([n]), 'application/xml');
   };
@@ -611,10 +625,12 @@ function Backlinks({ noteId }: { noteId: string }) {
   );
 }
 
-export function printNote(n: Note) {
+export async function printNote(n: Note) {
   const w = window.open('', '_blank');
   if (!w) return toast('Permita janelas pop-up para imprimir');
-  w.document.write(noteToHtmlDocument({ ...n, content: sanitizePreview(n.content) }).replace('</body>', '<script>window.onload=()=>{setTimeout(()=>window.print(),300)}<\/script></body>'));
+  // A janela abre logo no clique (senão o navegador bloqueava-a) e o conteúdo chega a seguir
+  const [content, set] = await Promise.all([readyToExport(sanitizePreview(n.content)), getSettings()]);
+  w.document.write(noteToHtmlDocument({ ...n, content }, fontOf(set.noteFont).css).replace('</body>', '<script>window.onload=()=>{setTimeout(()=>window.print(),300)}<\/script></body>'));
   w.document.close();
 }
 

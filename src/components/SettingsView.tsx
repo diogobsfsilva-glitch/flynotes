@@ -3,6 +3,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, TABLE_TYPES, type SyncTable, type Note } from '../lib/db';
 import { useNotebooks, useSettings, useLocalPref, useSyncStatus } from '../hooks';
 import { setSetting, alive } from '../lib/store';
+import { BUILTIN_TEMPLATES, TEMPLATE_CATEGORIES } from '../lib/templates';
+import { FONTS, fontOf } from '../editor/fonts';
+import { todayNote } from '../lib/daily';
+import { openNote } from '../lib/router';
 import { importEnex, exportAllZip } from '../lib/enex';
 import { download, relDate } from '../lib/util';
 import { syncNow, resetLocalData } from '../lib/sync';
@@ -20,6 +24,10 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
   const [fontSize, setFontSize] = useLocalPref<number>('fontSize', 16);
   const [sideTheme, setSideTheme] = useLocalPref<string>('sidebarTheme', 'dark');
   const [accent, setAccent] = useLocalPref<string>('accent', DEFAULT_ACCENT);
+  const [compact, setCompact] = useLocalPref<boolean>('compact', false);
+  const mine = useLiveQuery(async () => alive(await db.templates.toArray()), []) || [];
+  const daily = settings.dailyNote || {};
+  const setDaily = async (v: Partial<typeof daily>) => { await setSetting('dailyNote', { ...daily, ...v }); if (v.on) window.dispatchEvent(new Event('fn:daily')); };
   const sync = useSyncStatus();
   const lastSync = useLiveQuery(() => db.meta.get('lastSyncAt'), []);
   const counts = useLiveQuery(async () => ({
@@ -129,6 +137,30 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
         <select className="input" value={settings.defaultNotebookId || ''} onChange={(e) => setSetting('defaultNotebookId', e.target.value)}>
           {notebooks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
         </select>
+        <label className="field-label">Tipo de letra das notas</label>
+        <select className="input" value={settings.noteFont || 'sans'} onChange={(e) => setSetting('noteFont', e.target.value)} style={{ fontFamily: fontOf(settings.noteFont).css }}>
+          {FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+        </select>
+        <p className="muted small">Usa-se em todo o texto a que não tenha dado outra letra. O tamanho escolhe-se em Aspeto.</p>
+        <label className="check"><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} />
+          Vista compacta: menos espaço entre as linhas das notas (só neste dispositivo)</label>
+        <label className="check"><input type="checkbox" checked={!!daily.on} onChange={(e) => setDaily({ on: e.target.checked })} />
+          Criar uma nota todos os dias, quando abro a FlyNotes</label>
+        {daily.on && <div className="daily-opts">
+          <label className="field-label">Caderno da nota diária</label>
+          <select className="input" value={daily.notebookId || ''} onChange={(e) => setDaily({ notebookId: e.target.value })}>
+            <option value="">O caderno predefinido</option>
+            {notebooks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+          </select>
+          <label className="field-label">Modelo da nota diária</label>
+          <select className="input" value={daily.template || ''} onChange={(e) => setDaily({ template: e.target.value })}>
+            <option value="">Em branco</option>
+            {!!mine.length && <optgroup label="Os meus modelos">{mine.map((t) => <option key={t.id} value={'m:' + t.id}>{t.name}</option>)}</optgroup>}
+            {TEMPLATE_CATEGORIES.map((c) => <optgroup key={c} label={c}>{BUILTIN_TEMPLATES.filter((t) => t.category === c).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>)}
+          </select>
+          <p className="muted small">O título é a data. As mudanças de caderno ou de modelo valem para a próxima nota.</p>
+          <button className="btn" onClick={async () => openNote(await todayNote())}><Icon name="calendar" size={15} /> Abrir a nota de hoje</button>
+        </div>}
         <label className="check"><input type="checkbox" checked={settings.ocr !== false} onChange={(e) => setSetting('ocr', e.target.checked)} />
           Reconhecer texto em imagens e digitalizações (OCR), para as tornar pesquisáveis</label>
         <label className="check"><input type="checkbox" checked={notif === 'granted'} disabled={notif === 'unsupported' || notif === 'denied'}
